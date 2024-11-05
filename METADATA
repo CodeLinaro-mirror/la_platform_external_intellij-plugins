@@ -1,0 +1,18 @@
+name: "intellij-plugins"
+description:
+    "Open-source plugins included in the distribution of IntelliJ IDEA Ultimate "
+    "and other IDEs based on the IntelliJ Platform"
+
+third_party {
+homepage: "https://github.com/JetBrains/intellij-plugins"
+  identifier {
+    type: "Git"
+    value: "https://github.com/JetBrains/intellij-plugins"
+    primary_source: true
+    version: "d7e28cadd92b9058fe8110a01673b42d6d6545a1"
+  }
+  version: "d7e28cadd92b9058fe8110a01673b42d6d6545a1"
+  last_upgrade_date { year: 2024 month: 10 day: 29 }
+  license_type: NOTICE
+}
+

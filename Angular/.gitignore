@@ -1,0 +1,6 @@
+*~
+.DS_Store
+.idea
+/build
+/out
+/gen/angular-service/node_modules/ws-typescript-angular-plugin/index.js.map

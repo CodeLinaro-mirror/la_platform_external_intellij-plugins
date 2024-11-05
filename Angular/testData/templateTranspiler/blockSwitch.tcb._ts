@@ -1,0 +1,17 @@
+/* Angular type checking code */
+
+/* TCB for blockSwitch.ts */
+
+function _tcb1(this: RobotProfileComponent) {
+switch(this.user.name){
+case "foo":
+"" + this.user.name;
+break;
+case "bar":
+"" + this.user.name;
+break;
+default:
+"" + this.user.name;
+break;
+}
+}

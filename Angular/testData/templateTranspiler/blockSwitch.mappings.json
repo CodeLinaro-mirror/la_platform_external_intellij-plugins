@@ -1,0 +1,31 @@
+[
+  {
+    "file-name": "blockSwitch.ts",
+    "mappings": [
+      "«user» [238] => «user» [122]} (no types)",
+      "«user» [238] => «this.user» [117]}",
+      "«.» [242] => «.» [126]}",
+      "«name» [243] => «name» [127]}",
+      "«user.name» [238] => «this.user.name» [117]}",
+      "«\"foo\"» [270] => «\"foo\"» [139]}",
+      "«user» [293] => «user» [156]} (no types)",
+      "«user» [293] => «this.user» [151]}",
+      "«.» [297] => «.» [160]}",
+      "«name» [298] => «name» [161]}",
+      "«user.name» [293] => «this.user.name» [151]}",
+      "«\"bar\"» [330] => «\"bar\"» [179]}",
+      "«user» [358] => «user» [196]} (no types)",
+      "«user» [358] => «this.user» [191]}",
+      "«.» [362] => «.» [200]}",
+      "«name» [363] => «name» [201]}",
+      "«user.name» [358] => «this.user.name» [191]}",
+      "«user» [413] => «user» [233]} (no types)",
+      "«user» [413] => «this.user» [228]}",
+      "«.» [417] => «.» [237]}",
+      "«name» [418] => «name» [238]}",
+      "«user.name» [413] => «this.user.name» [228]}",
+      "0:223 => 0:223 (source)",
+      "444:503 => 444:503 (source)"
+    ]
+  }
+]
