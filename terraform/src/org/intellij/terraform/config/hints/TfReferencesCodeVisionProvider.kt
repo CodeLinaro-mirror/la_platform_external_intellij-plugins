@@ -11,7 +11,6 @@ import com.intellij.psi.search.PsiSearchHelper
 import com.intellij.psi.search.PsiSearchHelper.SearchCostResult
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.util.Processor
-import org.intellij.terraform.config.TerraformFileType
 import org.intellij.terraform.config.model.restrictToTerraformFiles
 import org.intellij.terraform.config.patterns.TerraformPatterns
 import org.intellij.terraform.hcl.HCLBundle
@@ -19,10 +18,11 @@ import org.intellij.terraform.hcl.psi.HCLBlock
 import org.intellij.terraform.hcl.psi.HCLElement
 import org.intellij.terraform.hcl.psi.HCLProperty
 import org.intellij.terraform.hcl.psi.getElementName
+import org.intellij.terraform.isTerraformCompatiblePsiFile
 import java.util.concurrent.atomic.AtomicInteger
 
 internal class TfReferencesCodeVisionProvider : ReferencesCodeVisionProvider() {
-  override fun acceptsFile(file: PsiFile): Boolean = file.fileType is TerraformFileType
+  override fun acceptsFile(file: PsiFile): Boolean = isTerraformCompatiblePsiFile(file)
 
   override fun acceptsElement(element: PsiElement): Boolean = when (element) {
     is HCLBlock ->

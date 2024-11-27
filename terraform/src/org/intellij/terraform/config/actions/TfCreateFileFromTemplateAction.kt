@@ -3,6 +3,7 @@ package org.intellij.terraform.config.actions
 
 import com.intellij.ide.actions.CreateFileFromTemplateAction
 import com.intellij.ide.actions.CreateFileFromTemplateDialog
+import com.intellij.ide.actions.NewFileActionWithCategory
 import com.intellij.ide.fileTemplates.FileTemplate
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
@@ -11,7 +12,7 @@ import com.intellij.psi.PsiFile
 import org.intellij.terraform.TerraformIcons
 import org.intellij.terraform.hcl.HCLBundle
 
-class TfCreateFileFromTemplateAction : CreateFileFromTemplateAction(), DumbAware {
+class TfCreateFileFromTemplateAction : CreateFileFromTemplateAction(), DumbAware, NewFileActionWithCategory {
   override fun buildDialog(project: Project, directory: PsiDirectory, builder: CreateFileFromTemplateDialog.Builder) {
     builder.run {
       setTitle(HCLBundle.message("action.create.terraform.file.title"))
@@ -28,9 +29,9 @@ class TfCreateFileFromTemplateAction : CreateFileFromTemplateAction(), DumbAware
     HCLBundle.message("action.create.terraform.file", templateName)
 
   override fun createFileFromTemplate(name: String?, template: FileTemplate?, dir: PsiDirectory?): PsiFile =
-    super.createFileFromTemplate(handleFileName(name, template), template, dir)
+    super.createFileFromTemplate(getDefaultFileName(name, template), template, dir)
 
-  private fun handleFileName(name: String?, template: FileTemplate?): String? {
+  private fun getDefaultFileName(name: String?, template: FileTemplate?): String? {
     val isDefaultName = name.isNullOrEmpty() || name == DEFAULT_FILE_NAME
 
     val newName = when (template?.name) {
@@ -40,6 +41,8 @@ class TfCreateFileFromTemplateAction : CreateFileFromTemplateAction(), DumbAware
     }
     return if (isDefaultName) newName else name
   }
+
+  override fun getCategory(): String = "Deployment"
 }
 
 private const val EMPTY_TF_TEMPLATE = "Empty File"

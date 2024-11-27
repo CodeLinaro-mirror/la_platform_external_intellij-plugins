@@ -24,7 +24,7 @@ import org.intellij.terraform.config.actions.isPathExecutable
 import org.intellij.terraform.config.actions.isTerraformExecutable
 import org.intellij.terraform.config.util.TFExecutor
 import org.intellij.terraform.hcl.HCLBundle
-import org.intellij.terraform.install.getBinaryName
+import org.intellij.terraform.install.TFToolType
 import org.jdom.Element
 import org.jetbrains.annotations.Nls
 
@@ -35,13 +35,15 @@ class TerraformRunConfiguration(
   override var envFilePaths: List<String>,
 ) :
   LocatableConfigurationBase<Any?>(project, factory, name), CommonProgramRunConfigurationParameters, EnvFilesOptions, DumbAware {
-  private var programParameters: String? = ""
   private var directory: String = ""
   private val myEnvs: MutableMap<String, String> = LinkedHashMap()
   private var passParentEnvs: Boolean = true
 
+  internal var commandType: TfMainCommand = TfMainCommand.NONE
+  internal var programArguments: String = ""
+
   override fun getConfigurationEditor(): SettingsEditor<out RunConfiguration?> {
-    return TerraformRunConfigurationEditor()
+    return TfRunConfigurationEditor(this)
   }
 
   @Throws(ExecutionException::class)
@@ -72,7 +74,7 @@ class TerraformRunConfiguration(
       private fun createCommandLine(): GeneralCommandLine {
         val parameters = parameters
 
-        return TFExecutor.`in`(project)
+        return TFExecutor.`in`(project, TFToolType.TERRAFORM)
           .withPresentableName(HCLBundle.message("terraform.run.configuration.name"))
           .withWorkDirectory(parameters.workingDirectory)
           .withParameters(parameters.programParametersList.parameters)
@@ -117,12 +119,12 @@ class TerraformRunConfiguration(
       )
       exception.setQuickFix(Runnable {
         val settings = TerraformProjectSettings.getInstance(project)
-        settings.terraformPath = with(TerraformPathDetector.getInstance(project)) {
-          detectedPath ?: run {
+        settings.toolPath = with(TerraformPathDetector.getInstance(project)) {
+           detectedPath() ?: run {
             runWithModalProgressBlocking(project, HCLBundle.message("progress.title.detecting.terraform.executable")) {
               detect()
             }
-            detectedPath ?: getBinaryName()
+             detectedPath() ?: TFToolType.TERRAFORM.getBinaryName()
           }
         }
       })
@@ -150,15 +152,14 @@ class TerraformRunConfiguration(
     }
 
   private val terraformPath
-    get() = TerraformPathDetector.getInstance(project).actualTerraformPath
+    get() = TerraformPathDetector.getInstance(project).actualPath
 
-  override fun setProgramParameters(value: String?) {
-    programParameters = value
-  }
+  override fun setProgramParameters(value: String?): Unit = Unit
 
-  override fun getProgramParameters(): String? {
-    return programParameters
-  }
+  override fun getProgramParameters(): String = listOf(
+    commandType.command,
+    programArguments
+  ).joinToString(" ").trim()
 
   override fun setWorkingDirectory(value: String?) {
     directory = ExternalizablePath.urlValue(value)

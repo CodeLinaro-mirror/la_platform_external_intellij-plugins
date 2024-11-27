@@ -35,11 +35,12 @@ object Constants {
   internal const val HCL_POSTCONDITION_BLOCK_IDENTIFIER: String = "postcondition"
 
 
-  internal const val TERRAFORM_DOMAIN: String = "terraform.io"
   internal const val REGISTRY_DOMAIN: String = "registry.terraform.io"
   internal const val LATEST_VERSION: String = "latest"
 
-  internal const val TF_FMT: @NlsSafe String = "Terraform fmt"
+  internal const val PROVIDER_VERSION: String = "version"
+
+  internal const val TF_FMT: @NlsSafe String = "Terraform/OpenTofu format"
 
   internal val OFFICIAL_PROVIDERS_NAMESPACE: Set<String> = setOf("hashicorp", "builtin")
 }

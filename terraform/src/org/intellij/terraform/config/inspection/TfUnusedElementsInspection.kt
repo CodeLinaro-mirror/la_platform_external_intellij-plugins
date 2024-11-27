@@ -5,21 +5,24 @@ import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.codeInspection.ProblemsHolder
+import com.intellij.openapi.progress.ProgressIndicatorProvider
 import com.intellij.psi.PsiElementVisitor
+import com.intellij.psi.PsiFile
 import com.intellij.psi.search.PsiSearchHelper
 import com.intellij.psi.search.searches.ReferencesSearch
-import org.intellij.terraform.config.TerraformFileType
 import org.intellij.terraform.config.model.getTerraformModule
 import org.intellij.terraform.config.patterns.TerraformPatterns
 import org.intellij.terraform.hcl.HCLBundle
 import org.intellij.terraform.hcl.psi.*
+import org.intellij.terraform.isTerraformCompatiblePsiFile
 
 internal class TfUnusedElementsInspection : LocalInspectionTool() {
-  override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor {
-    if (holder.file.fileType != TerraformFileType) {
-      return PsiElementVisitor.EMPTY_VISITOR
-    }
 
+  override fun isAvailableForFile(file: PsiFile): Boolean {
+    return isTerraformCompatiblePsiFile(file)
+  }
+
+  override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor {
     return TfVisitor(holder)
   }
 
@@ -34,6 +37,7 @@ internal class TfUnusedElementsInspection : LocalInspectionTool() {
   }
 
   private fun checkElement(holder: ProblemsHolder, element: HCLElement) {
+    ProgressIndicatorProvider.checkCanceled()
     val name = element.getElementName() ?: return
     // Need to know is that a suitable hclElement before reference search (isElementUnused method)
     val unused = getHclUnusedElement(element, name) ?: return
@@ -45,6 +49,7 @@ internal class TfUnusedElementsInspection : LocalInspectionTool() {
   }
 
   private fun isElementUnused(element: HCLElement, name: String): Boolean {
+    ProgressIndicatorProvider.checkCanceled()
     val module = element.getTerraformModule()
     val searchScope = module.getTerraformModuleScope()
 
