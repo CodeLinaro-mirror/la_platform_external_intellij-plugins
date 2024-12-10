@@ -20,8 +20,11 @@ dependencies {
 
 intellij {
   pluginName.set("protobuf")
-  type.set(defaultPluginRunMode.baseIDE)
-  version.set(defaultPluginRunMode.baseIDEVersion)
+  // BEGIN ANDROID STUDIO CHANGE
+  // Set the IDE type to Studio and use a local instance coming from the build.
+  type.set("AI")
+  localPath.set("${project.findProperty("injectedMavenRepo")}/android-studio")
+  // END ANDROID STUDIO CHANGE
   plugins.set(defaultPluginRunMode.pluginDependencies)
 }
 
@@ -87,7 +90,26 @@ tasks {
   runIde {
     autoReloadPlugins.set(false)
   }
+  // BEGIN ANDROID STUDIO CHANGE
+  // The :buildPlugin task does not drop its binary into a location accessible from Bazel,
+  // so we need a task to do that manually.
+  register<Copy>("buildPluginFromBazel") {
+    dependsOn(":buildPlugin")
+    from("build/libs/protobuf.jar")
+    into(System.getenv("BUILD_DIR"))
+  }
+  // The following tasks are needed to either define tasks explicitly or set default values
+  // so that the gradle build running from gradle works without fetching any external deps.
   prepareSandbox {}
+  instrumentCode {
+    // This version must be in sync with the `java-compiler-ant-tasks` dependency specified
+    // in //tools/vendor/google/aswb/third_party/java/jetbrains/protobuf:maven_dependencies.
+    compilerVersion = "243.22562.145"
+  }
+  runPluginVerifier {
+    downloadDir = ""
+  }
+  // END ANDROID STUDIO CHANGE
 }
 
 fun ext(name: String): String {
