@@ -13,7 +13,7 @@ buildscript {
   pluginManagement {
     plugins {
       id("java")
-      id("org.jetbrains.kotlin.jvm") version "1.9.20"
+      id("org.jetbrains.kotlin.jvm") version "2.1.0"
       id("org.jetbrains.intellij") version "1.16.0"
     }
   }
