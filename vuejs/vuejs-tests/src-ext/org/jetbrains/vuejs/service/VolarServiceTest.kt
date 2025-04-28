@@ -4,7 +4,7 @@ package org.jetbrains.vuejs.service
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.lang.javascript.JSDaemonAnalyzerLightTestCase.checkHighlightingByText
-import com.intellij.lang.typescript.service.TypeScriptServiceTestBase.assertHasServiceItems
+import com.intellij.lang.typescript.service.TypeScriptServiceTestBase.Companion.assertHasServiceItems
 import com.intellij.lang.typescript.compiler.TypeScriptCompilerSettings
 import com.intellij.openapi.Disposable
 import com.intellij.platform.lsp.tests.checkLspHighlighting
@@ -339,7 +339,7 @@ class VolarServiceTest : VueLspServiceTestBase() {
     val text = """
       <script setup lang="ts">
       <weak_warning>import HelloWorld from '@/components/HelloWorld.vue'</weak_warning>
-      <weak_warning>import incorrect from <error descr="Vue: Cannot find module '@/components/incorrect.vue' or its corresponding type declarations.">'<error descr="Module is not listed in package.json dependencies">@/components</error>/incorrect.vue'</error></weak_warning>
+      <weak_warning>import incorrect from <error descr="Vue: Cannot find module '@/components/incorrect.vue' or its corresponding type declarations.">'@/components/incorrect.vue'</error></weak_warning>
       </script>
     """.trimIndent()
     myFixture.configureByText("App.vue", text)

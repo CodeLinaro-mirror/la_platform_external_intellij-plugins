@@ -2,7 +2,7 @@
 package org.angular2.codeInsight.inspections
 
 import com.intellij.codeInspection.LocalInspectionTool
-import com.intellij.webSymbols.moveToOffsetBySignature
+import com.intellij.webSymbols.testFramework.moveToOffsetBySignature
 import org.angular2.Angular2CodeInsightFixtureTestCase
 import org.angular2.Angular2TestModule
 import org.angular2.Angular2TestModule.Companion.configureDependencies
@@ -216,6 +216,17 @@ class Angular2DecoratorInspectionsTest : Angular2CodeInsightFixtureTestCase() {
     doTest(4, "...UNUSED_<caret>PSEUDO_MODULE, //spread\n",
            "Remove 'UNUSED_PSEUDO_MODULE' import", AngularUnusedComponentImportInspection::class.java,
            "unused-imports-in-standalone-component.ts", "unused-imports-in-standalone-component.html")
+  }
+
+  fun testUnusedImportsInStandaloneComponentStructuralDirectives() {
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_17_3_0, Angular2TestModule.ANGULAR_COMMON_17_3_0)
+    doTest(AngularUnusedComponentImportInspection::class.java,
+           "unused-imports-in-standalone-component-structural-directives.ts")
+  }
+
+  fun testUnusedImportsPipeWithInheritedTransform() {
+    doTest(AngularUnusedComponentImportInspection::class.java,
+           "unused-imports-pipe-with-inherited-transform.ts")
   }
 
   fun testInspectionsNonAngular() {

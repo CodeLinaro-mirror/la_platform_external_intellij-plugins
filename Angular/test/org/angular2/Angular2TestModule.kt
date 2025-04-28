@@ -1,8 +1,8 @@
 // Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.angular2
 
-import com.intellij.javascript.web.WebFrameworkTestModule
-import com.intellij.javascript.web.configureDependencies
+import com.intellij.javascript.testFramework.web.WebFrameworkTestModule
+import com.intellij.javascript.testFramework.web.configureDependencies
 import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 
 enum class Angular2TestModule(myPackageName: String, myVersion: String) : WebFrameworkTestModule {
@@ -34,6 +34,7 @@ enum class Angular2TestModule(myPackageName: String, myVersion: String) : WebFra
   ANGULAR_FORMS_4_0_0("@angular/forms", "4.0.0"),
   ANGULAR_FORMS_8_2_14("@angular/forms", "8.2.14"),
   ANGULAR_FORMS_16_2_8("@angular/forms", "16.2.8"),
+  ANGULAR_FORMS_17_3_0("@angular/forms", "17.3.0"),
 
   ANGULAR_MATERIAL_7_2_1("@angular/material", "7.2.1"),
   ANGULAR_MATERIAL_8_2_3_MIXED("@angular/material", "8.2.3-mixed"),

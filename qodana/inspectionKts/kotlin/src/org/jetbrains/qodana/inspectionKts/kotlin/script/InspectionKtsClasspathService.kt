@@ -26,9 +26,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import org.jetbrains.kotlin.idea.base.plugin.artifacts.KotlinArtifacts
-import org.jetbrains.kotlin.idea.base.projectStructure.moduleInfo.SdkInfo
 import org.jetbrains.kotlin.idea.base.projectStructure.scope.KotlinSourceFilterScope
-import org.jetbrains.kotlin.idea.base.scripting.projectStructure.ScriptDependenciesInfo
+import org.jetbrains.kotlin.idea.base.projectStructure.toKaLibraryModule
+import org.jetbrains.kotlin.idea.core.script.ScriptDependencyAware
 import org.jetbrains.qodana.QodanaIntelliJYamlService
 import org.jetbrains.qodana.coroutines.QodanaDispatchers
 import org.jetbrains.qodana.inspectionKts.isInspectionKtsEnabled
@@ -70,8 +70,8 @@ internal class InspectionKtsClasspathService(scope: CoroutineScope) {
     val dependenciesScope = dependenciesScope.await()
     return GlobalSearchScope.union(
       arrayOf(
-        ScriptDependenciesInfo.ForProject(project).sdk()?.let { SdkInfo(project, it) }?.contentScope,
-        KotlinSourceFilterScope.libraryClasses(dependenciesScope, project)
+        ScriptDependencyAware.getInstance(project).getFirstScriptsSdk()?.toKaLibraryModule(project)?.contentScope,
+        KotlinSourceFilterScope.libraryClasses(dependenciesScope, project),
       )
     )
   }
@@ -145,24 +145,46 @@ internal class InspectionKtsClasspathService(scope: CoroutineScope) {
 private fun pluginJars(pluginClassLoader: PluginClassLoader): List<File> {
   val plugin = pluginClassLoader.pluginDescriptor
 
+  // blacklist: ignore some stuff from specific plugins
   fun isPluginAdditionalJarAccepted(jarName: String): Boolean {
-    return !plugin.isJetBrainsOrBundledPlugin ||
-           !jarName.endsWith(".jar") ||
-           jarName.startsWith("java-frontback") || // part of Java's PSI
-           jarName.startsWith("kotlinc.kotlin-compiler-common") || // Kotlin PSI
-           jarName.startsWith("kotlinc.high-level-api") || // Semantics of Kotlin PSI (old JAR naming)
-           jarName.startsWith("kotlinc.analysis-api") // Semantics of Kotlin PSI
+    if (!jarName.endsWith(".jar")) return true
+
+    val pluginId = plugin.pluginId.idString
+    val isJavaPlugin = pluginId == "com.intellij.java"
+    val isKotlinPlugin = pluginId == "org.jetbrains.kotlin"
+    val isDatabasePlugin = pluginId == "com.intellij.database"
+    val isYamlPlugin = pluginId == "org.jetbrains.plugins.yaml"
+    return when {
+      isJavaPlugin -> {
+        jarName.startsWith("java-frontback") // part of Java's PSI
+      }
+      isKotlinPlugin -> {
+        jarName.startsWith("kotlinc.kotlin-compiler-common") || // Kotlin PSI
+        jarName.startsWith("kotlinc.high-level-api") || // Semantics of Kotlin PSI (old JAR naming)
+        jarName.startsWith("kotlinc.analysis-api") // Semantics of Kotlin PSI
+      }
+      isDatabasePlugin -> {
+        jarName.startsWith("database-openapi")
+      }
+      isYamlPlugin -> {
+        jarName.startsWith("intellij.yaml") // YAML PSI
+      }
+      else -> true
+    }
   }
 
   val pluginJars = pluginClassLoader.baseUrls.toSet()
 
-  val pluginXml = pluginClassLoader.getResource("META-INF/plugin.xml") ?: return emptyList()
-  val pluginXmlPath = Path(URLDecoder.decode(pluginXml.path.substringAfterLast(":"), StandardCharsets.UTF_8)).toAbsolutePath()
+  val pluginXmlPath = pluginClassLoader.getResource("META-INF/plugin.xml")?.let { pluginXml ->
+    Path(URLDecoder.decode(pluginXml.path.substringAfterLast(":"), StandardCharsets.UTF_8)).toAbsolutePath()
+  }
 
-  val pluginMainJar = pluginJars.firstOrNull { jar -> pluginXmlPath.toString().startsWith(jar.toString()) } ?: return emptyList()
-  val pluginAdditionalJars = (pluginJars - pluginMainJar).filter { jar -> isPluginAdditionalJarAccepted(jar.name) }
+  val (pluginMainJar, pluginRestJars) = pluginJars.partition { jar -> 
+    pluginXmlPath != null && pluginXmlPath.toString().startsWith(jar.toString()) 
+  }
+  val pluginAdditionalJars = pluginRestJars.filter { jar -> isPluginAdditionalJarAccepted(jar.name) }
 
-  return (listOf(pluginMainJar) + pluginAdditionalJars).map { it.toFile() }
+  return (pluginMainJar + pluginAdditionalJars).map { it.toFile() }
 }
 
 private fun platformJars(classLoader: ClassLoader): List<File> {

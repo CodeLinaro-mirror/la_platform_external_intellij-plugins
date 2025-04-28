@@ -8,10 +8,15 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.jetbrains.qodana.sarif.model.*
 import org.jdom.Element
+import org.jetbrains.qodana.staticAnalysis.inspections.runner.JVM_TAINT_ANALYSIS_INSPECTION_ID
+import org.jetbrains.qodana.staticAnalysis.inspections.runner.PHP_VULNERABLE_PATHS_INSPECTION_ID
 import org.jetbrains.qodana.staticAnalysis.inspections.runner.Problem
+import org.jetbrains.qodana.staticAnalysis.inspections.runner.ProblemType
+import org.jetbrains.qodana.staticAnalysis.inspections.runner.QodanaException
 import org.jetbrains.qodana.staticAnalysis.inspections.runner.QodanaToolResultDatabase
 import org.jetbrains.qodana.staticAnalysis.profile.QodanaProfile
 import org.jetbrains.qodana.staticAnalysis.sarif.ElementToSarifConverter
+import org.jetbrains.qodana.staticAnalysis.sarif.PROBLEM_TYPE
 import org.jetbrains.qodana.staticAnalysis.sarif.fingerprints.withPartialFingerprints
 import org.jetbrains.qodana.staticAnalysis.sarif.getArtifactLocation
 import org.jetbrains.qodana.staticAnalysis.sarif.getOrAssignProperties
@@ -54,7 +59,22 @@ abstract class GlobalFlowOutputConsumer: GlobalOutputConsumer {
   private class FlowProblem(val element: Element) : Problem {
     override suspend fun getSarif(macroManager: PathMacroManager, database: QodanaToolResultDatabase): Result {
       macroManager.collapsePathsRecursively(element)
-      return convertFlowFromXmlFormat(element, macroManager)
+      return convertFlowFromXmlFormat(element, macroManager).apply {
+        properties = (properties ?: PropertyBag()).apply {
+          when (ruleId) {
+            PHP_VULNERABLE_PATHS_INSPECTION_ID, JVM_TAINT_ANALYSIS_INSPECTION_ID -> {
+              if (!graphs.isNullOrEmpty()) {
+                this[PROBLEM_TYPE] = ProblemType.TAINT
+              } else {
+                throw QodanaException("Graphs are empty for taint inspection: $ruleId.")
+              }
+            }
+            else -> {
+              this[PROBLEM_TYPE] = ProblemType.REGULAR
+            }
+          }
+        }
+      }
     }
 
     override fun getFile(): String? = element.getChildText("file")
@@ -79,16 +99,18 @@ private suspend fun convertFlowFromXmlFormat(problem: Element, macroManager: Pat
   for (fragment in problem.getChild("fragments").getChildren("fragment")) {
     val fragmentFile = fragment.getAttributeValue(ElementToSarifConverter.FILE)
     val fragmentLine = fragment.getAttributeValue(ElementToSarifConverter.LINE).toInt()
+    val fragmentColumn = fragment.getAttributeValue("column").toInt()
     val fragmentStart = fragment.getAttributeValue("start").toInt()
     val fragmentEnd = fragment.getAttributeValue("end").toInt()
     val markerRelationships = mutableSetOf<LocationRelationship>()
     for (marker in fragment.getChildren("marker")) {
       val markerLine = marker.getAttributeValue(ElementToSarifConverter.LINE).toInt()
+      val markerColumn = marker.getAttributeValue("column").toInt()
       val markerStart = marker.getAttributeValue("start").toInt()
       val markerEnd = marker.getAttributeValue("end").toInt()
       val markerOrder = marker.getAttributeValue("order")
       val location =
-        getLocationByAttributes(fragmentFile, markerLine, markerStart, markerEnd, problemLocation.language!!,
+        getLocationByAttributes(fragmentFile, markerLine, markerColumn, markerStart, markerEnd, problemLocation.language!!,
                                 macroManager)
       if (location != null) {
         val successors = marker.getChild("successors")?.getChildren("marker")?.map(Element::getText)
@@ -112,7 +134,7 @@ private suspend fun convertFlowFromXmlFormat(problem: Element, macroManager: Pat
       }
       markerRelationships.add(LocationRelationship().withTarget(markerOrder.toInt()).withKinds(setOf("includes")))
     }
-    getLocationByAttributes(fragmentFile, fragmentLine, fragmentStart, fragmentEnd, problemLocation.language!!,
+    getLocationByAttributes(fragmentFile, fragmentLine, fragmentColumn, fragmentStart, fragmentEnd, problemLocation.language!!,
                             macroManager)
       ?.withRelationships(markerRelationships)?.let {
         fragmentLocations.add(it)
@@ -157,7 +179,7 @@ private fun computeTarget(problem: Element): Map<String, Any?> {
 }
 
 private fun getLocationByAttributes(fileUrl: String,
-                                    line: Int, startCharOffset: Int,
+                                    line: Int, column: Int, startCharOffset: Int,
                                     endCharOffset: Int, language: String,
                                     macroManager: PathMacroManager): Location? {
   val artifactLocation = getArtifactLocation(fileUrl)
@@ -165,10 +187,11 @@ private fun getLocationByAttributes(fileUrl: String,
   val virtualFile = VirtualFileManager.getInstance().findFileByUrl(macroManager.expandPath(fileUrl))
   val text = loadTextFromVirtualFile(virtualFile)
   if (text != null) {
-    val startColumn = StringUtil.offsetToLineColumn(text, startCharOffset)?.column?.let { it + 1 } ?: return null
-    val snippet = ArtifactContent().withText(text.subSequence(startCharOffset, endCharOffset) as String?)
+    val startOffset = StringUtil.lineColToOffset(text, line - 1, column - 1)
+    val length = endCharOffset - startCharOffset
+    val snippet = ArtifactContent().withText(text.subSequence(startOffset, startOffset + length) as String?)
     physicalLocation
-      .withRegion(getFlowProblemRegion(startCharOffset, startColumn, endCharOffset - startCharOffset, line, language, snippet))
+      .withRegion(getFlowProblemRegion(startOffset, column, length, line, language, snippet))
   }
   return Location()
     .withPhysicalLocation(physicalLocation)

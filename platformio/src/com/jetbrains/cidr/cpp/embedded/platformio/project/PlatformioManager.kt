@@ -9,7 +9,6 @@ import com.intellij.openapi.externalSystem.ExternalSystemAutoImportAware
 import com.intellij.openapi.externalSystem.ExternalSystemManager
 import com.intellij.openapi.externalSystem.model.ProjectSystemId
 import com.intellij.openapi.externalSystem.service.project.ExternalSystemProjectResolver
-import com.intellij.openapi.externalSystem.task.ExternalSystemTaskManager
 import com.intellij.openapi.fileChooser.FileChooserDescriptor
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.impl.FileTypeOverrider
@@ -48,9 +47,6 @@ class PlatformioManager :
 
   override fun getProjectResolverClass(): Class<out ExternalSystemProjectResolver<PlatformioExecutionSettings>> =
     PlatformioProjectResolver::class.java
-
-  override fun getTaskManagerClass(): Class<out ExternalSystemTaskManager<PlatformioExecutionSettings>> =
-    PlatformioTaskManager::class.java
 
   override fun getExternalProjectDescriptor(): FileChooserDescriptor =
     FILE_CHOOSER_DESCRIPTOR

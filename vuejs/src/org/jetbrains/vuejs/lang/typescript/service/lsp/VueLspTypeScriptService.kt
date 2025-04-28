@@ -2,12 +2,11 @@
 package org.jetbrains.vuejs.lang.typescript.service.lsp
 
 import com.google.gson.JsonElement
-import com.intellij.lang.typescript.compiler.languageService.protocol.commands.TypeScriptGetElementTypeRequestArgs
-import com.intellij.lang.typescript.compiler.languageService.protocol.commands.TypeScriptGetSymbolTypeRequestArgs
-import com.intellij.lang.typescript.compiler.languageService.protocol.commands.TypeScriptGetTypePropertiesRequestArgs
+import com.intellij.lang.javascript.service.protocol.JSLanguageServiceObject
 import com.intellij.lang.typescript.compiler.languageService.protocol.commands.response.TypeScriptQuickInfoResponse
-import com.intellij.lang.typescript.lsp.BaseLspTypeScriptService
 import com.intellij.lang.typescript.lsp.JSFrameworkLsp4jServer
+import com.intellij.lang.typescript.lsp.JSFrameworkLsp4jServer.LspCustomTypeScriptCommandRequest
+import com.intellij.lang.typescript.lsp.JSFrameworkLspTypeScriptService
 import com.intellij.lang.typescript.lsp.LspAnnotationErrorFilter
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -27,13 +26,12 @@ import org.jetbrains.vuejs.lang.typescript.service.VueServiceSetActivationRule
 import org.jetbrains.vuejs.options.VueServiceSettings
 import org.jetbrains.vuejs.options.VueSettings
 
-class VueLspTypeScriptService(project: Project) : BaseLspTypeScriptService(project, VueLspServerSupportProvider::class.java) {
+class VueLspTypeScriptService(project: Project)
+  : JSFrameworkLspTypeScriptService(project, VueLspServerSupportProvider::class.java, VueServiceSetActivationRule) {
   override val name: String
     get() = VueBundle.message("vue.service.name")
   override val prefix: String
     get() = VueBundle.message("vue.service.prefix")
-
-  override fun isAcceptable(file: VirtualFile) = VueServiceSetActivationRule.isLspServerEnabledAndAvailable(project, file)
 
   override fun createQuickInfoResponse(markupContent: MarkupContent): TypeScriptQuickInfoResponse {
     // Feel free to replace with the longer version
@@ -59,25 +57,13 @@ class VueLspTypeScriptService(project: Project) : BaseLspTypeScriptService(proje
 
   override fun createAnnotationErrorFilter() = VueLspAnnotationErrorFilter(project)
 
-  override suspend fun getIdeType(args: TypeScriptGetElementTypeRequestArgs): JsonElement? {
+  override suspend fun handleCustomTsServerCommand(commandName: String, args: JSLanguageServiceObject, requiresNewEval: Boolean): JsonElement? {
     val server = getServer() ?: return null
-    if (!isNewEvalModeServer(server)) return null
+    if (requiresNewEval && !isNewEvalModeServer(server)) return null
     awaitServerRunningState(server)
-    return server.sendRequest { (it as JSFrameworkLsp4jServer).getElementType(args) }
-  }
-
-  override suspend fun getIdeSymbolType(args: TypeScriptGetSymbolTypeRequestArgs): JsonElement? {
-    val server = getServer() ?: return null
-    if (!isNewEvalModeServer(server)) return null
-    awaitServerRunningState(server)
-    return server.sendRequest { (it as JSFrameworkLsp4jServer).getSymbolType(args) }
-  }
-
-  override suspend fun getIdeTypeProperties(args: TypeScriptGetTypePropertiesRequestArgs): JsonElement? {
-    val server = getServer() ?: return null
-    if (!isNewEvalModeServer(server)) return null
-    awaitServerRunningState(server)
-    return server.sendRequest { (it as JSFrameworkLsp4jServer).getTypeProperties(args) }
+    return server.sendRequest {
+      (it as JSFrameworkLsp4jServer).handleCustomTsServerCommand(LspCustomTypeScriptCommandRequest(commandName, args))
+    }
   }
 
   private fun isNewEvalModeServer(server: LspServer): Boolean {

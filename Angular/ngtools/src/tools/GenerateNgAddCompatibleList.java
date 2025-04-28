@@ -18,12 +18,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.stream.JsonReader;
 import com.intellij.javascript.nodejs.npm.registry.NpmRegistryService;
-import com.intellij.javascript.nodejs.npm.registry.NpmRegistryServiceImpl;
+import com.intellij.javascript.nodejs.npm.registry.PublicNpmRegistryServiceImpl;
 import com.intellij.javascript.nodejs.packageJson.NodePackageBasicInfo;
 import com.intellij.openapi.application.ApplicationManager;
 import com.intellij.openapi.application.PathManager;
 import com.intellij.openapi.application.impl.ApplicationImpl;
-import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.util.Pair;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.util.text.StringUtil;
@@ -47,6 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
@@ -79,7 +79,7 @@ public final class GenerateNgAddCompatibleList {
     f.setBoolean(app, false);
 
     Map<String, NodePackageBasicInfo> angularPkgs = new ConcurrentHashMap<>();
-    NpmRegistryService service = new NpmRegistryServiceImpl(app.getCoroutineScope());
+    NpmRegistryService service = new PublicNpmRegistryServiceImpl(app.getCoroutineScope());
 
     Consumer<NodePackageBasicInfo> addPkg = pkg -> angularPkgs.merge(pkg.getName(), pkg, (p1, p2) -> {
       if (!StringUtil.equals(p1.getDescription(), p2.getDescription())) {
@@ -110,7 +110,10 @@ public final class GenerateNgAddCompatibleList {
     Stream.of("angular schematics", "angular components", "angular").parallel().forEach(search -> {
       try {
         service.findPackages(
-          null, NpmRegistryService.fullTextSearch(search), 100000, pkg -> true,
+          NpmRegistryService.fullTextSearch(search),
+          100000,
+          null,
+          pkg -> true,
           addPkg);
       }
       catch (IOException e) {
@@ -124,7 +127,7 @@ public final class GenerateNgAddCompatibleList {
 
     List<Pair<NodePackageBasicInfo, JsonObject>> schematicsPkgs = angularPkgs.values().stream().parallel().map(info -> {
       try {
-        JsonObject obj = service.fetchPackageJson(info.getName(), "latest", (ProgressIndicator)null);
+        JsonObject obj = service.fetchPackageJsonFuture(info.getName(), "latest", null).get(30, TimeUnit.SECONDS);
         if (obj != null && obj.has("schematics")) {
           return Pair.create(info, obj);
         }

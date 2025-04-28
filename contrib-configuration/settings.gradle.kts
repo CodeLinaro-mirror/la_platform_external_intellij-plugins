@@ -2,10 +2,6 @@
 buildscript {
   repositories {
     mavenCentral()
-    maven("https://cache-redirector.jetbrains.com/intellij-dependencies")
-    maven("https://www.jetbrains.com/intellij-repository/snapshots")
-    maven("https://packages.jetbrains.team/maven/p/grazi/grazie-platform-public")
-    maven("https://download.jetbrains.com/teamcity-repository")
     maven("https://oss.sonatype.org/content/repositories/snapshots/")
     gradlePluginPortal()
   }
@@ -14,7 +10,8 @@ buildscript {
     plugins {
       id("java")
       id("org.jetbrains.kotlin.jvm") version "2.1.0"
-      id("org.jetbrains.intellij") version "1.16.0"
+      id("org.jetbrains.intellij.platform") version "2.2.1"
+      id("org.jetbrains.intellij.platform.settings") version "2.2.1"
     }
   }
 }

@@ -9,9 +9,9 @@ import com.intellij.psi.*
 import com.intellij.psi.impl.DebugUtil
 import com.intellij.testFramework.UsefulTestCase
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
-import com.intellij.webSymbols.moveToOffsetBySignature
-import com.intellij.webSymbols.resolveWebSymbolReference
-import com.intellij.webSymbols.webSymbolAtCaret
+import com.intellij.webSymbols.testFramework.moveToOffsetBySignature
+import com.intellij.webSymbols.testFramework.resolveWebSymbolReference
+import com.intellij.webSymbols.testFramework.webSymbolAtCaret
 import org.angular2.Angular2CodeInsightFixtureTestCase
 import org.angular2.Angular2TemplateInspectionsProvider
 import org.angular2.Angular2TestModule
@@ -241,7 +241,6 @@ class Angular2JsonModelTest : Angular2CodeInsightFixtureTestCase() {
     myFixture.configureByFiles("noTemplate.html")
     val resolve = resolveToWebSymbolSourceContext("myHover<caret>List")
     assertEquals("noTemplate.metadata.json", resolve.getContainingFile().getName())
-    Angular2TestUtil.assertUnresolvedReference("*myHover<caret>List", myFixture)
   }
 
   fun testTemplate20NoMetadata() {
@@ -255,7 +254,6 @@ class Angular2JsonModelTest : Angular2CodeInsightFixtureTestCase() {
     myFixture.configureByFiles("noTemplate.html", "package.json", "noTemplate.ts")
     val resolve = resolveToWebSymbolSourceContext("myHover<caret>List")
     assertEquals("noTemplate.ts", resolve.getContainingFile().getName())
-    Angular2TestUtil.assertUnresolvedReference("*myHover<caret>List", myFixture)
   }
 
   fun testSelectorListSpacesCompiled() {

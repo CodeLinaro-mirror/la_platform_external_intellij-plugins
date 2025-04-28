@@ -25,7 +25,6 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.diagnostic.Logger
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
@@ -92,11 +91,13 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
     )
     val list = JBList(model)
     list.setCellRenderer(object : ColoredListCellRenderer<NodePackageBasicInfo>() {
-      override fun customizeCellRenderer(list: JList<out NodePackageBasicInfo>,
-                                         value: NodePackageBasicInfo,
-                                         index: Int,
-                                         selected: Boolean,
-                                         hasFocus: Boolean) {
+      override fun customizeCellRenderer(
+        list: JList<out NodePackageBasicInfo>,
+        value: NodePackageBasicInfo,
+        index: Int,
+        selected: Boolean,
+        hasFocus: Boolean,
+      ) {
         if (!selected && index % 2 == 0) {
           background = UIUtil.getDecoratedRowColor()
         }
@@ -160,7 +161,7 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
       }
     }.installOn(list)
     popup.showCenteredInCurrentWindow(project)
-    updateListAsync(list, model, popup, existingPackages)
+    updateListAsync(project, list, model, popup, existingPackages)
   }
 
   override fun update(e: AnActionEvent) {
@@ -175,8 +176,11 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
     return ActionUpdateThread.BGT
   }
 
-  private class SelectCustomPackageDialog(private val myProject: Project,
-                                          private val myExistingPackages: Set<String>) : DialogWrapper(myProject) {
+  private class SelectCustomPackageDialog(
+    private val myProject: Project,
+    private val myExistingPackages: Set<String>,
+    private val contextFile: VirtualFile,
+  ) : DialogWrapper(myProject) {
     private var myTextEditor: EditorTextField? = null
 
     val `package`: String
@@ -196,14 +200,18 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
     override fun createCenterPanel(): JComponent {
       val panel = JPanel(BorderLayout(0, 4))
       myTextEditor = TextFieldWithAutoCompletion(
-        myProject, NodePackagesCompletionProvider(myExistingPackages), false, null)
+        myProject, NodePackagesCompletionProvider(myProject, myExistingPackages, contextFile), false, null)
       myTextEditor!!.setPreferredWidth(250)
       panel.add(LabeledComponent.create(myTextEditor!!, Angular2Bundle.message("angular.action.ng-add.package-name"), BorderLayout.NORTH))
       return panel
     }
   }
 
-  private class NodePackagesCompletionProvider(private val myExistingPackages: Set<String>) : TextFieldWithAutoCompletionListProvider<NodePackageBasicInfo>(
+  private class NodePackagesCompletionProvider(
+    private val project: Project,
+    private val myExistingPackages: Set<String>,
+    private val contextFile: VirtualFile,
+  ) : TextFieldWithAutoCompletionListProvider<NodePackageBasicInfo>(
     emptyList()) {
 
     override fun getLookupString(item: NodePackageBasicInfo): String {
@@ -226,9 +234,8 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
       }
       val result = ArrayList<NodePackageBasicInfo>()
       try {
-        NpmRegistryService.instance.findPackages(
-          ProgressManager.getInstance().progressIndicator,
-          NpmRegistryService.namePrefixSearch(prefix), 20, { true },
+        NpmRegistryService.getInstance(project).findPackages(
+          NpmRegistryService.namePrefixSearch(prefix), 20, contextFile, { true },
           { pkg ->
             if (!myExistingPackages.contains(pkg.name)) {
               result.add(pkg)
@@ -260,14 +267,16 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
     private val LATEST = "latest"
 
     @JvmStatic
-    fun runAndShowConsoleLater(project: Project, cli: VirtualFile, packageName: String,
-                               packageVersion: String?, proposeLatestVersionIfNeeded: Boolean) {
+    fun runAndShowConsoleLater(
+      project: Project, cli: VirtualFile, packageName: String,
+      packageVersion: String?, proposeLatestVersionIfNeeded: Boolean,
+    ) {
       ApplicationManager.getApplication().executeOnPooledThread {
         if (project.isDisposed) {
           return@executeOnPooledThread
         }
         val version = Ref(StringUtil.defaultIfEmpty(packageVersion, LATEST))
-        val proposeLatestVersion = proposeLatestVersionIfNeeded && !AngularCliSchematicsRegistryService.instance.supportsNgAdd(packageName,
+        val proposeLatestVersion = proposeLatestVersionIfNeeded && !AngularCliSchematicsRegistryService.getInstance(project).supportsNgAdd(packageName,
                                                                                                                                version.get(),
                                                                                                                                TIMEOUT)
         ApplicationManager.getApplication().invokeLater(
@@ -291,8 +300,10 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
       }
     }
 
-    private fun runAndShowConsole(project: Project, cli: VirtualFile,
-                                  packageSpec: String, proposeLatestVersionIfNeeded: Boolean) {
+    private fun runAndShowConsole(
+      project: Project, cli: VirtualFile,
+      packageSpec: String, proposeLatestVersionIfNeeded: Boolean,
+    ) {
       if (project.isDisposed) {
         return
       }
@@ -307,7 +318,7 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
         ApplicationManager.getApplication().executeOnPooledThread {
           val handler = NpmPackageProjectGenerator.generate(
             interpreter, NodePackage(module.virtualFile!!.path),
-            { pkg -> pkg.findBinFile(AngularCliProjectGenerator.NG_EXECUTABLE, null)!!.absolutePath },
+            { pkg -> pkg.findBinFilePath(AngularCliProjectGenerator.NG_EXECUTABLE)!!.toString() },
             cli, VfsUtilCore.virtualToIoFile(cli),
             project, { GistManager.getInstance().invalidateData() },
             Angular2Bundle.message("angular.action.ng-add.installing-for", packageSpec, cli.name),
@@ -330,8 +341,10 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
 
     }
 
-    private fun installLatestIfFeasible(project: Project, cli: VirtualFile,
-                                        packageSpec: String) {
+    private fun installLatestIfFeasible(
+      project: Project, cli: VirtualFile,
+      packageSpec: String,
+    ) {
       if (project.isDisposed) {
         return
       }
@@ -340,7 +353,7 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
       val index = packageSpec.lastIndexOf('@')
       val packageName = if (index <= 0) packageSpec else packageSpec.substring(0, index)
       val pkg = finder.findInstalledPackage(packageName) ?: return
-      if (!AngularCliSchematicsRegistryService.instance.supportsNgAdd(pkg)) {
+      if (!AngularCliSchematicsRegistryService.getInstance(project).supportsNgAdd(pkg)) {
         ApplicationManager.getApplication().invokeLater(
           {
             @Suppress("DialogTitleCapitalization")
@@ -358,18 +371,23 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
       }
     }
 
-    private fun chooseCustomPackageAndInstall(project: Project,
-                                              cli: VirtualFile,
-                                              existingPackages: Set<String>) {
-      val dialog = SelectCustomPackageDialog(project, existingPackages)
+    private fun chooseCustomPackageAndInstall(
+      project: Project,
+      cli: VirtualFile,
+      existingPackages: Set<String>,
+    ) {
+      val dialog = SelectCustomPackageDialog(project, existingPackages, cli)
       if (dialog.showAndGet()) {
         runAndShowConsole(project, cli, dialog.`package`, false)
       }
     }
 
-    private fun updateListAsync(list: JBList<NodePackageBasicInfo>,
-                                model: SortedListModel<NodePackageBasicInfo>,
-                                popup: JBPopup, existingPackages: Set<String>) {
+    private fun updateListAsync(
+      project: Project,
+      list: JBList<NodePackageBasicInfo>,
+      model: SortedListModel<NodePackageBasicInfo>,
+      popup: JBPopup, existingPackages: Set<String>,
+    ) {
       list.setPaintBusy(true)
       model.clear()
       ApplicationManager.getApplication().executeOnPooledThread {
@@ -377,7 +395,7 @@ class AngularCliAddDependencyAction : DumbAwareAction() {
           return@executeOnPooledThread
         }
         val packages = AngularCliSchematicsRegistryService
-          .instance
+          .getInstance(project)
           .getPackagesSupportingNgAdd(20000)
         ApplicationManager.getApplication().invokeLater(
           {

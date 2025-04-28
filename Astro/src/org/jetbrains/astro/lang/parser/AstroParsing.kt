@@ -16,7 +16,7 @@ import com.intellij.psi.tree.IElementType
 import com.intellij.psi.xml.XmlElementType
 import com.intellij.psi.xml.XmlTokenType
 import com.intellij.util.containers.Stack
-import com.intellij.xml.psi.XmlPsiBundle
+import com.intellij.xml.parsing.XmlParserBundle
 import org.jetbrains.astro.AstroBundle
 import org.jetbrains.astro.lang.AstroLanguage
 import org.jetbrains.astro.lang.lexer.AstroLexer
@@ -80,7 +80,7 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
             advance()
           }
         }
-        tagEndError.error(XmlPsiBundle.message("xml.parsing.closing.tag.matches.nothing"))
+        tagEndError.error(XmlParserBundle.message("xml.parsing.closing.tag.matches.nothing"))
       }
       else if (hasCustomTopLevelContent()) {
         error = parseCustomTopLevelContent(error)
@@ -91,7 +91,7 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
       }
     }
     flushIncompleteStackItemsWhile { it is HtmlTagInfo }
-    error?.error(XmlPsiBundle.message("xml.parsing.top.level.element.is.not.completed"))
+    error?.error(XmlParserBundle.message("xml.parsing.top.level.element.is.not.completed"))
     embeddedContent.done(AstroStubElementTypes.CONTENT_ROOT)
   }
 
@@ -114,7 +114,7 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
     while (hasTags()) {
       val tag = peekTagInfo()
       if (isEndTagRequired(tag)) {
-        error(XmlPsiBundle.message("xml.parsing.named.element.is.not.closed", tag.originalName))
+        error(XmlParserBundle.message("xml.parsing.named.element.is.not.closed", tag.originalName))
       }
       doneTag()
     }
@@ -279,10 +279,11 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
   }
 
   inner class AstroJsxParser internal constructor() : TypeScriptParser(AstroLanguage.INSTANCE, builder) {
-    init {
-      myXmlParser = this@AstroParsing
-      myExpressionParser = AstroTypeScriptExpressionParser(this)
-      myStatementParser = object : TypeScriptStatementParser(this) {
+    override val expressionParser: TypeScriptExpressionParser =
+      AstroTypeScriptExpressionParser(this)
+
+    override val statementParser: TypeScriptStatementParser =
+      object : TypeScriptStatementParser(this@AstroJsxParser) {
         override fun parseBlock(): Boolean {
           val mark = builder.mark()
           parseBlockAndAttachStatementsDirectly()
@@ -290,7 +291,9 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
           return true
         }
       }
-    }
+
+    override val xmlParser: JSXmlParser =
+      this@AstroParsing
   }
 
   private inner class AstroTypeScriptExpressionParser(parser: TypeScriptParser) : TypeScriptExpressionParser(parser) {
@@ -317,7 +320,7 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
               builder.advanceLexer()
               parseEndTagName()
               if (token() === XmlTokenType.XML_TAG_END) builder.advanceLexer()
-              footer.error(XmlPsiBundle.message("xml.parsing.closing.tag.matches.nothing"))
+              footer.error(XmlParserBundle.message("xml.parsing.closing.tag.matches.nothing"))
             }
             else if (!parseArgument()) {
               builder.advanceLexer()
@@ -376,7 +379,7 @@ class AstroParsing(builder: PsiBuilder) : HtmlParsing(builder), JSXmlParser {
 
   companion object {
     private fun PsiBuilder.hasJSToken() =
-      tokenType?.language?.isKindOf(JavascriptLanguage.INSTANCE) == true
+      tokenType?.language?.isKindOf(JavascriptLanguage) == true
 
   }
 }

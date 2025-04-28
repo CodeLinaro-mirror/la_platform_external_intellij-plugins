@@ -1,20 +1,17 @@
 // Copyright 2000-2020 JetBrains s.r.o. Use of this source code is governed by the Apache 2.0 license that can be found in the LICENSE file.
 package org.angular2.lang.expr.service
 
-import com.google.gson.JsonObject
+import com.intellij.codeInsight.intention.IntentionAction
 import com.intellij.ide.highlighter.HtmlFileType
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.lang.javascript.integration.JSAnnotationError
 import com.intellij.lang.javascript.integration.JSAnnotationRangeError
 import com.intellij.lang.javascript.psi.JSElement
 import com.intellij.lang.javascript.psi.JSType
-import com.intellij.lang.javascript.psi.resolve.JSEvaluationStatisticsCollector
 import com.intellij.lang.javascript.service.JSLanguageServiceUtil
 import com.intellij.lang.javascript.service.protocol.JSLanguageServiceProtocol
-import com.intellij.lang.javascript.service.protocol.JSLanguageServiceSimpleCommand
-import com.intellij.lang.javascript.service.withScopedTraceSpan
-import com.intellij.lang.javascript.service.withTraceSpan
-import com.intellij.lang.typescript.compiler.TypeScriptCompilerServiceRequest
+import com.intellij.lang.javascript.service.withScopedServiceTraceSpan
+import com.intellij.lang.javascript.service.withServiceTraceSpan
 import com.intellij.lang.typescript.compiler.TypeScriptService
 import com.intellij.lang.typescript.compiler.languageService.TypeScriptLanguageServiceAnnotationResult
 import com.intellij.lang.typescript.compiler.languageService.TypeScriptServerServiceImpl
@@ -28,11 +25,10 @@ import com.intellij.lang.typescript.tsconfig.TypeScriptConfigService
 import com.intellij.lang.typescript.tsconfig.TypeScriptConfigUtil
 import com.intellij.openapi.application.ReadAction.computeCancellable
 import com.intellij.openapi.application.readAction
-import com.intellij.openapi.application.smartReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.progress.runBlockingCancellable
-import com.intellij.openapi.progress.runBlockingMaybeCancellable
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.VirtualFile
@@ -41,13 +37,15 @@ import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.impl.source.tree.LeafPsiElement
-import com.intellij.util.application
+import com.intellij.psi.xml.XmlAttribute
+import com.intellij.psi.xml.XmlAttributeValue
 import com.intellij.util.asSafely
 import com.intellij.util.indexing.SubstitutedFileType
 import com.intellij.util.ui.EDT
 import com.intellij.webSymbols.context.WebSymbolsContext
 import icons.AngularIcons
-import kotlinx.coroutines.currentCoroutineContext
+import org.angular2.Angular2DecoratorUtil.isHostBindingExpression
+import org.angular2.codeInsight.blocks.isDeferOnReferenceExpression
 import org.angular2.entities.Angular2EntitiesProvider
 import org.angular2.lang.Angular2LangUtil.isAngular2Context
 import org.angular2.lang.expr.Angular2Language
@@ -55,10 +53,10 @@ import org.angular2.lang.expr.service.protocol.Angular2TypeScriptServiceProtocol
 import org.angular2.lang.expr.service.protocol.commands.Angular2GetGeneratedElementTypeCommand
 import org.angular2.lang.expr.service.protocol.commands.Angular2GetGeneratedElementTypeRequestArgs
 import org.angular2.lang.expr.service.protocol.commands.Angular2TranspiledTemplateCommand
+import org.angular2.lang.expr.service.tcb.Angular2TranspiledDirectiveFileBuilder
+import org.angular2.lang.expr.service.tcb.Angular2TranspiledDirectiveFileBuilder.TranspiledDirectiveFile
+import org.angular2.lang.expr.service.tcb.Angular2TranspiledDirectiveFileBuilder.getTranspiledDirectiveAndTopLevelSourceFile
 import org.angular2.lang.html.Angular2HtmlDialect
-import org.angular2.lang.html.tcb.Angular2TranspiledComponentFileBuilder
-import org.angular2.lang.html.tcb.Angular2TranspiledComponentFileBuilder.TranspiledComponentFile
-import org.angular2.lang.html.tcb.Angular2TranspiledComponentFileBuilder.getTranspiledComponentAndTopLevelTemplateFile
 import org.angular2.options.AngularConfigurable
 import org.angular2.options.AngularServiceSettings
 import org.angular2.options.AngularSettings
@@ -66,7 +64,6 @@ import org.angular2.options.getAngularSettings
 import org.intellij.images.fileTypes.impl.SvgFileType
 import java.util.concurrent.Future
 import java.util.function.Consumer
-import kotlin.coroutines.CoroutineContext
 
 class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(project, "Angular Console") {
 
@@ -91,6 +88,7 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
   override fun isAcceptableForHighlighting(file: PsiFile): Boolean =
     if (file.language is Angular2HtmlDialect || file.language is Angular2Language)
       Angular2EntitiesProvider.findTemplateComponent(file) != null
+      || isHostBindingExpression(file)
     else
       super.isAcceptableForHighlighting(file)
 
@@ -100,22 +98,25 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
     else
       super.getQuickInfoAt(usageElement, originalFile)
 
-  override fun postprocessErrors(file: PsiFile, list: List<JSAnnotationError>): List<JSAnnotationError> =
-    runBlockingMaybeCancellable {
-      smartReadAction(file.project) {
-        val (transpiledComponentFile, templateFile) = getTranspiledComponentAndTopLevelTemplateFile(file)
-                                                      ?: return@smartReadAction list
-        translateNamesInErrors(list, transpiledComponentFile, templateFile)
-      }
-    }
+  override fun postprocessErrors(file: PsiFile, errors: List<JSAnnotationError>): List<JSAnnotationError> {
+    val result = getTranspiledDirectiveAndTopLevelSourceFile(file)
+                   ?.let { (transpiledDirectiveFile, topLevelFile) -> translateNamesInErrors(errors, transpiledDirectiveFile, topLevelFile) }
+                 ?: errors
+    return result.filter { Angular2LanguageServiceErrorFilter.accept(file, it) }
+  }
+
+  override fun getServiceFixes(file: PsiFile, element: PsiElement?, result: JSAnnotationError): Collection<IntentionAction> =
+    super.getServiceFixes(file, element, result)
+      .filter { Angular2LanguageServiceQuickFixFilter.accept(file, element, result, it) }
 
   override fun supportsInlayHints(file: PsiFile): Boolean =
     file.language is Angular2HtmlDialect || super.supportsInlayHints(file)
 
-  override suspend fun getInlayHints(file: PsiFile, textRange: TextRange): TypeScriptInlayHintsResponse? = withScopedTraceSpan(javaClass, "getInlayHintsAngular", myLifecycleSpan) {
-    val hasTranspiledTemplate = refreshTranspiledTemplateIfNeededCancellable(file.virtualFile ?: return@withScopedTraceSpan null) != null
-    val result = super.getInlayHints(file, textRange) ?: return@withScopedTraceSpan null
-    return@withScopedTraceSpan readAction {
+  override suspend fun getInlayHints(file: PsiFile, textRange: TextRange): TypeScriptInlayHintsResponse? = withScopedServiceTraceSpan("getInlayHintsAngular", myLifecycleSpan) {
+    val hasTranspiledTemplate = refreshTranspiledTemplateIfNeededCancellable(file.virtualFile
+                                                                             ?: return@withScopedServiceTraceSpan null) != null
+    val result = super.getInlayHints(file, textRange) ?: return@withScopedServiceTraceSpan null
+    return@withScopedServiceTraceSpan readAction {
       if (hasTranspiledTemplate)
         repositionInlayHints(file, result)
       else
@@ -123,10 +124,10 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
     }
   }
 
-  private fun repositionInlayHints(file: PsiFile, hints: Array<InlayHintItem>): Array<InlayHintItem> = withTraceSpan(javaClass, "repositionInlayHints") {
-    val document = PsiDocumentManager.getInstance(file.project).getDocument(file) ?: return@withTraceSpan hints
-    return@withTraceSpan hints.map {
-      repositionInlayHint(file, document, it)
+  private fun repositionInlayHints(file: PsiFile, hints: Array<InlayHintItem>): Array<InlayHintItem> = withServiceTraceSpan("repositionInlayHints") {
+    val document = PsiDocumentManager.getInstance(file.project).getDocument(file) ?: return@withServiceTraceSpan hints
+    return@withServiceTraceSpan hints.mapNotNull {
+      transformInlayHints(file, document, it)
     }.toTypedArray()
   }
 
@@ -157,19 +158,24 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
   override fun createLSCache(): TypeScriptLanguageServiceCache =
     Angular2LanguageServiceCache(myProject)
 
-  override fun beforeGetErrors(file: VirtualFile) {
-    refreshTranspiledTemplateIfNeeded(file)
+  override suspend fun beforeGetErrors(file: VirtualFile) {
+    refreshTranspiledTemplateIfNeededCancellable(file)
   }
 
   override fun isGeterrSupported(psiFile: PsiFile): Boolean {
     return psiFile.language.let { it !is Angular2Language && it !is Angular2HtmlDialect }
   }
 
-  private fun translateNamesInErrors(errors: List<JSAnnotationError>, file: TranspiledComponentFile, templateFile: PsiFile): List<JSAnnotationError> = withTraceSpan(javaClass, "translateNamesInErrors") {
+  override fun skipInternalErrors(element: PsiElement): Boolean {
+    return !isDeferOnReferenceExpression(element)
+  }
+
+  private fun translateNamesInErrors(errors: List<JSAnnotationError>, file: TranspiledDirectiveFile, templateFile: PsiFile): List<JSAnnotationError> = withServiceTraceSpan("translateNamesInErrors") {
     val document = PsiDocumentManager.getInstance(templateFile.project).getDocument(templateFile)
-                   ?: return@withTraceSpan emptyList()
-    return@withTraceSpan errors.map { error ->
+                   ?: return@withServiceTraceSpan emptyList()
+    return@withServiceTraceSpan errors.map { error ->
       if (error is TypeScriptLanguageServiceAnnotationResult) {
+        if (error.line < 0) return@map error
         val textRange = error.getTextRange(document)
                         ?: return@map error
         val nameMap = file.nameMaps[templateFile]
@@ -194,51 +200,62 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
     }
   }
 
-  private fun repositionInlayHint(file: PsiFile, document: Document, hint: InlayHintItem): InlayHintItem {
-    if (hint.kind != InlayHintKind.Type) return hint
+  private fun transformInlayHints(file: PsiFile, document: Document, hint: InlayHintItem): InlayHintItem? {
+    if (hint.kind.let { it != InlayHintKind.Type && it != InlayHintKind.Parameter }) return hint
     val line = hint.position?.line ?: return hint
     val column = hint.position?.offset ?: return hint
     val offset = document.getLineStartOffset(line - 1) + column - 1
     val injectedLanguageManager = InjectedLanguageManager.getInstance(file.project)
     val injectedElement = injectedLanguageManager.findInjectedElementAt(file, offset)
-    val textRange = if (injectedElement != null)
-      injectedElement.takeIf(::acceptElementToRepositionHint)?.textRange?.let {
-        injectedLanguageManager.injectedToHost(injectedElement, it)
+    when (hint.kind) {
+      InlayHintKind.Type -> {
+        val textRange = if (injectedElement != null)
+          injectedElement.takeIf(::acceptElementToRepositionHint)?.textRange?.let {
+            injectedLanguageManager.injectedToHost(injectedElement, it)
+          }
+        else
+          file.findElementAt(offset)?.takeIf(::acceptElementToRepositionHint)?.textRange
+        if (textRange == null || textRange.endOffset == offset || textRange.startOffset == offset) return hint
+        // Reposition hint
+        hint.position!!.offset += textRange.endOffset - offset
+        return hint
       }
-    else
-      file.findElementAt(offset)?.takeIf(::acceptElementToRepositionHint)?.textRange
-    if (textRange == null || textRange.endOffset == offset || textRange.startOffset == offset) return hint
-    hint.position!!.offset += textRange.endOffset - offset
-    return hint
+      InlayHintKind.Parameter -> {
+        val element = injectedElement ?: file.findElementAt(offset)
+        return hint.takeIf { element !is XmlAttribute && element?.parent !is XmlAttribute }
+      }
+      else -> return hint
+    }
   }
 
   private fun acceptElementToRepositionHint(element: PsiElement): Boolean =
     element is LeafPsiElement
     && element.containingFile.language.let { it is Angular2HtmlDialect || it is Angular2Language }
 
-  private fun refreshTranspiledTemplateIfNeeded(virtualFile: VirtualFile): TranspiledComponentFile? = withTraceSpan(javaClass, "refreshTranspiledTemplateIfNeededCancellable") {
+  private fun refreshTranspiledTemplateIfNeeded(virtualFile: VirtualFile): TranspiledDirectiveFile? = withServiceTraceSpan("refreshTranspiledTemplateIfNeededCancellable") {
     JSLanguageServiceUtil.nonBlockingReadActionWithTimeout {
+      if (DumbService.isDumb(project)) return@nonBlockingReadActionWithTimeout null
       // Updating the cache can cause the transpiled template to be (re)built,
       // so let's build the template first and ensure that it doesn't change
       // by keeping the read action lock. Otherwise, we can get unnecessary cancellations
       // on server cache locking leading to tests instability.
-      val result = Angular2TranspiledComponentFileBuilder.getTranspiledComponentFileForTemplateFile(myProject, virtualFile)
+      val result = Angular2TranspiledDirectiveFileBuilder.getTranspiledComponentFileForTemplateFile(myProject, virtualFile)
       runBlockingCancellable {
-        process?.executeCancellable(Angular2TranspiledTemplateCommand(virtualFile))
+        getProcess()?.execute(Angular2TranspiledTemplateCommand(virtualFile))
       }
       result
     }
   }
 
-  private suspend fun refreshTranspiledTemplateIfNeededCancellable(virtualFile: VirtualFile): TranspiledComponentFile? = withScopedTraceSpan(javaClass, "refreshTranspiledTemplateIfNeededCancellable") {
-    smartReadAction(project) {
+  private suspend fun refreshTranspiledTemplateIfNeededCancellable(virtualFile: VirtualFile): TranspiledDirectiveFile? = withScopedServiceTraceSpan("refreshTranspiledTemplateIfNeededCancellable") {
+    readAction {
       // Updating the cache can cause the transpiled template to be (re)built,
       // so let's build the template first and ensure that it doesn't change
       // by keeping the read action lock. Otherwise, we can get unnecessary cancellations
       // on server cache locking leading to tests instability.
-      val result = Angular2TranspiledComponentFileBuilder.getTranspiledComponentFileForTemplateFile(myProject, virtualFile)
+      val result = Angular2TranspiledDirectiveFileBuilder.getTranspiledComponentFileForTemplateFile(myProject, virtualFile)
       runBlockingCancellable {
-        process?.executeCancellable(Angular2TranspiledTemplateCommand(virtualFile))
+        getProcess()?.execute(Angular2TranspiledTemplateCommand(virtualFile))
       }
       result
     }
@@ -250,21 +267,22 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
     override val service: TypeScriptService
       get() = this@Angular2TypeScriptService
 
-    override fun getElementType(element: PsiElement, virtualFile: VirtualFile, projectFileName: String?): JSType? =
-      if (element !is JSElement && element.parent !is JSElement) null else super.getElementType(element, virtualFile, projectFileName)
+    override fun getElementType(element: PsiElement, isContextual: Boolean, virtualFile: VirtualFile, projectFile: VirtualFile?): JSType? =
+      if (element !is JSElement && element.parent !is JSElement) null
+      else super.getElementType(element, isContextual, virtualFile, projectFile)
 
-    override fun commitDocumentsBeforeGetElementType(element: PsiElement, virtualFile: VirtualFile) {
-      commitDocumentsWithNBRA(virtualFile)
+    override suspend fun commitDocumentsBeforeGetElementType(element: PsiElement, virtualFile: VirtualFile) {
+      super.commitDocumentsBeforeGetElementType(element, virtualFile)
       if (element.language is Angular2Language || element.language is Angular2HtmlDialect) {
         refreshTranspiledTemplateIfNeeded(virtualFile)
       }
     }
 
-    override fun getGeneratedElementType(transpiledFile: TranspiledComponentFile, templateFile: PsiFile, generatedRange: TextRange): JSType? = withTraceSpan(javaClass, "getGeneratedElementType", myLifecycleSpan) {
+    override fun getGeneratedElementType(transpiledFile: TranspiledDirectiveFile, templateFile: PsiFile, generatedRange: TextRange): JSType? = withServiceTraceSpan("getGeneratedElementType", myLifecycleSpan) {
       val componentVirtualFile = transpiledFile.originalFile.originalFile.virtualFile
-                                 ?: return@withTraceSpan null
+                                 ?: return@withServiceTraceSpan null
       val evaluationLocation = InjectedLanguageManager.getInstance(templateFile.project).getTopLevelFile(templateFile.originalFile).virtualFile
-                               ?: return@withTraceSpan null
+                               ?: return@withServiceTraceSpan null
       commitDocumentsWithNBRA(componentVirtualFile)
       if (componentVirtualFile != evaluationLocation) {
         // If template is not inlined, we need to ensure that both component and template files are up-to-date
@@ -273,23 +291,23 @@ class Angular2TypeScriptService(project: Project) : TypeScriptServerServiceImpl(
       // Ensure that transpiled template is up-to-date
       refreshTranspiledTemplateIfNeeded(componentVirtualFile)
 
-      val filePath = getFilePath(componentVirtualFile) ?: return@withTraceSpan null
+      val filePath = JSLanguageServiceUtil.awaitFuture(getFilePath(componentVirtualFile), JSLanguageServiceUtil.getShortTimeout())
+                     ?: return@withServiceTraceSpan null
 
       // The evaluation location is in the template, so the config will be searched for the containing component file,
       // which is the transpiledFile.originalFile
       val projectFileName = TypeScriptConfigUtil.getProjectFileName(transpiledFile.originalFile.originalFile)
       val args = Angular2GetGeneratedElementTypeRequestArgs(filePath, projectFileName, generatedRange.startOffset, generatedRange.endOffset)
-      return@withTraceSpan sendGetElementTypeCommandAndDeserializeResponse(null, args, ::getGeneratedElementType)
+      return@withServiceTraceSpan sendGetElementTypeCommandAndDeserializeToJSType(
+        transpiledFile.originalFile, null, Angular2GetGeneratedElementTypeCommand(args))
     }
+  }
 
-    suspend fun getGeneratedElementType(args: Angular2GetGeneratedElementTypeRequestArgs): JsonObject? {
-      val task = Angular2GetGeneratedElementTypeRequest(args, this@Angular2TypeScriptService, currentCoroutineContext())
-      val response = requestQueue.request(task)
-      if (JSEvaluationStatisticsCollector.State.isEnabled()) {
-        application.service<JSEvaluationStatisticsCollector>().responseReady(!task.wasExecuted)
-      }
-      return response
+  private fun commitDocumentsWithNBRA(virtualFile: VirtualFile) {
+    val updateContext = JSLanguageServiceUtil.nonBlockingReadActionWithTimeout {
+      createUpdateContext(virtualFile)
     }
+    update(updateContext)
   }
 }
 
@@ -321,15 +339,6 @@ fun isAngularTypeScriptServiceEnabled(project: Project, context: VirtualFile): B
     AngularServiceSettings.AUTO -> true
     AngularServiceSettings.DISABLED -> false
   }
-}
-
-private class Angular2GetGeneratedElementTypeRequest(
-  args: Angular2GetGeneratedElementTypeRequestArgs,
-  service: Angular2TypeScriptService,
-  coroutineContext: CoroutineContext,
-) : TypeScriptCompilerServiceRequest<Angular2GetGeneratedElementTypeRequestArgs, JsonObject>(args, service, coroutineContext) {
-  override fun createCommand(): JSLanguageServiceSimpleCommand = Angular2GetGeneratedElementTypeCommand(args)
-  override suspend fun processResult(answer: JsonObject): JsonObject? = answer.getAsJsonObject(TypeScriptServerServiceImpl.BODY_FIELD)
 }
 
 private fun isAngularServiceSupport(project: Project, context: VirtualFile): Boolean =
