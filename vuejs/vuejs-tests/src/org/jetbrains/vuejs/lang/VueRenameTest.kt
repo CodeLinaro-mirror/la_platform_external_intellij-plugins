@@ -32,8 +32,8 @@ import com.intellij.psi.impl.source.PostprocessReformattingAspect
 import com.intellij.refactoring.rename.inplace.VariableInplaceRenameHandler
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.fixtures.CodeInsightTestUtil
-import com.intellij.webSymbols.moveToOffsetBySignature
-import com.intellij.webSymbols.renameWebSymbol
+import com.intellij.webSymbols.testFramework.moveToOffsetBySignature
+import com.intellij.webSymbols.testFramework.renameWebSymbol
 
 class VueRenameTest : BasePlatformTestCase() {
 
@@ -198,6 +198,10 @@ class VueRenameTest : BasePlatformTestCase() {
     doTestRenameComponent("OrdersListView.vue", "SomeComponent.vue", true)
   }
 
+  fun testComponentFileWithReexports() {
+    doTestRenameComponent("OrdersListView.vue", "SomeComponent.vue", true)
+  }
+
   private fun doTest(newName: String, usingHandler: Boolean = false) {
     myFixture.configureByFile(getTestName(true) + ".vue")
     if (usingHandler) {
@@ -235,12 +239,11 @@ class VueRenameTest : BasePlatformTestCase() {
     myFixture.copyDirectoryToProject(dirName, "")
     myFixture.configureFromTempProjectFile(fileName)
 
-    val performRefactoring = {
+    withRenameUsages(renameUsages) {
       myFixture.renameElement(myFixture.file, newName)
       WriteCommandAction.runWriteCommandAction(project) { PostprocessReformattingAspect.getInstance(project).doPostponedFormatting() }
       FileDocumentManager.getInstance().saveAllDocuments()
     }
-    if (renameUsages) withRenameUsages(performRefactoring) else performRefactoring()
 
     checkResultByDir()
   }

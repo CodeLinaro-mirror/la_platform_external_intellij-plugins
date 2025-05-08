@@ -20,7 +20,7 @@ import com.intellij.model.Pointer
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.readAction
-import com.intellij.openapi.application.writeAction
+import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.command.CommandProcessor
 import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.components.Service
@@ -65,9 +65,8 @@ import org.angular2.lang.Angular2LangUtil
 import org.angular2.lang.Angular2LangUtil.EVENT_EMITTER
 import org.angular2.lang.Angular2LangUtil.OUTPUT_CHANGE_SUFFIX
 import org.angular2.lang.html.parser.Angular2AttributeType
-import java.util.function.Supplier
 
-class Angular2ExtractComponentHandler : RefactoringActionHandler {
+internal class Angular2ExtractComponentHandler : RefactoringActionHandler {
   override fun invoke(project: Project, elements: Array<out PsiElement>, dataContext: DataContext?) {
     // available only in editor
   }
@@ -114,7 +113,7 @@ class Angular2ExtractComponentHandlerService(
       job.isCompleted
     }
     if (ex != null) {
-      throw ex!!
+      throw ex
     }
   }
 
@@ -132,7 +131,7 @@ class Angular2ExtractComponentHandlerService(
     cliDir: VirtualFile,
   ) {
     reporter.nextStep(endFraction = 10)
-    writeAction {
+    edtWriteAction {
       PsiDocumentManager.getInstance(sourceFilePtr.dereference()!!.project).commitAllDocuments()
     }
 
@@ -173,7 +172,7 @@ class Angular2ExtractComponentHandlerService(
     }
 
     reporter.nextStep(endFraction = 60)
-    val affectedPaths = writeAction {
+    val affectedPaths = edtWriteAction {
       var result: List<String>? = null
       CommandProcessor.getInstance().runUndoTransparentAction {
         result = postProcessCli()
@@ -212,7 +211,7 @@ class Angular2ExtractComponentHandlerService(
     } ?: return
 
     reporter.nextStep(endFraction = 100)
-    writeAction {
+    edtWriteAction {
       CommandProcessor.getInstance().executeCommand(
         project,
         {
@@ -348,9 +347,9 @@ class Angular2ExtractComponentHandlerService(
 
     for (attribute in extractedComponent.attributes) {
       val name = attribute.name
-      val type = withTypeEvaluationLocation(componentClass, Supplier {
+      val type = withTypeEvaluationLocation(componentClass) {
         attribute.jsType.getTypeText(JSType.TypeTextFormat.CODE)
-      })
+      }
       val texts = when (attribute.attributeType) {
         Angular2AttributeType.PROPERTY_BINDING -> {
           seenInput = true
@@ -414,7 +413,7 @@ class Angular2ExtractComponentHandlerService(
 
   private suspend fun addRangeHighlighter(editor: Editor,
                                           extractedComponent: Angular2ExtractedComponent): RangeHighlighter =
-    writeAction {
+    edtWriteAction {
       editor.markupModel.addRangeHighlighter(
         EditorColors.SEARCH_RESULT_ATTRIBUTES,
         extractedComponent.sourceStartOffset, extractedComponent.sourceStartOffset + extractedComponent.template.length,
@@ -425,7 +424,7 @@ class Angular2ExtractComponentHandlerService(
 
   private suspend fun clearRangeHighlighter(editor: Editor, rangeHighlighter: RangeHighlighter?) {
     if (rangeHighlighter != null) {
-      writeAction {
+      edtWriteAction {
         editor.markupModel.removeHighlighter(rangeHighlighter)
       }
     }

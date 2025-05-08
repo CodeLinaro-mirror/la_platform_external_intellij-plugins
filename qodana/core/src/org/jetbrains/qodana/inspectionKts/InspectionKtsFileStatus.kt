@@ -2,10 +2,12 @@ package org.jetbrains.qodana.inspectionKts
 
 import com.intellij.codeInspection.ex.DynamicInspectionDescriptor
 import com.intellij.ide.script.IdeScriptEngine
+import com.intellij.openapi.extensions.ExtensionPointName
+import com.intellij.openapi.project.Project
 import kotlinx.coroutines.flow.StateFlow
 import java.nio.file.Path
 
-internal sealed interface InspectionKtsFileStatus {
+sealed interface InspectionKtsFileStatus {
   val file: Path
 
   data class Compiled(
@@ -30,7 +32,25 @@ internal sealed interface InspectionKtsFileStatus {
   data class Cancelled(override val file: Path) : InspectionKtsFileStatus
 }
 
-internal class CompiledInspectionKtsInspections(
+interface CompiledInspectionsKtsData
+
+class CompiledInspectionKtsInspections(
   val inspections: Set<DynamicInspectionDescriptor>,
-  @Suppress("unused") private val engine: IdeScriptEngine? // to keep classes loaded by the engine
+  val customData: Set<CompiledInspectionsKtsData>,
+  @Suppress("unused") private val engine: IdeScriptEngine?, // to keep classes loaded by the engine
 )
+
+interface CompiledInspectionKtsPostProcessorFactory {
+  companion object {
+    private val EP_NAME: ExtensionPointName<CompiledInspectionKtsPostProcessorFactory> = ExtensionPointName.create("org.intellij.qodana.compiledInspectionKtsPostProcessorFactory")
+    
+    fun getProcessor(result: Any): CompiledInspectionKtsPostProcessor? =
+      EP_NAME.extensionList.firstNotNullOfOrNull { it.createProcessorIfApplicable(result) }
+  }
+
+  fun createProcessorIfApplicable(result: Any): CompiledInspectionKtsPostProcessor?
+}
+
+fun interface CompiledInspectionKtsPostProcessor {
+  fun process(project: Project, filePath: Path): CompiledInspectionsKtsData?
+}

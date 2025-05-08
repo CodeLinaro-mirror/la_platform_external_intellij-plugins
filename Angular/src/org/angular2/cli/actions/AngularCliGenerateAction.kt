@@ -97,7 +97,7 @@ class AngularCliGenerateAction : DumbAwareAction() {
       }
 
       override fun actionPerformed(e: AnActionEvent) {
-        AngularCliSchematicsRegistryService.instance.clearProjectSchematicsCache()
+        AngularCliSchematicsRegistryService.getInstance(project).clearProjectSchematicsCache()
         updateList(list, model, project, cli)
       }
 
@@ -173,7 +173,7 @@ class AngularCliGenerateAction : DumbAwareAction() {
     reloadingList = true
     model.clear()
     ApplicationManager.getApplication().executeOnPooledThread {
-      val schematics = AngularCliSchematicsRegistryService.instance.getSchematics(project, cli)
+      val schematics = AngularCliSchematicsRegistryService.getInstance(project).getSchematics(project, cli)
       ApplicationManager.getApplication().invokeLater {
         model.clear()
         schematics.forEach {
@@ -213,11 +213,12 @@ class AngularCliGenerateAction : DumbAwareAction() {
     val module = modules.firstOrNull() ?: return
 
     val filter = AngularCliFilter(project, cli.path)
+    val title = checkNotNull(schematic.name)
     NpmPackageProjectGenerator.generate(interpreter, NodePackage(module.virtualFile?.path!!),
-                                        Function { pkg -> pkg.findBinFile("ng", null)?.absolutePath },
+                                        Function { pkg -> pkg.findBinFilePath("ng")?.toString() },
                                         cli, VfsUtilCore.virtualToIoFile(workingDir ?: cli), project,
                                         null, JavaScriptBundle.message("generating.0", cli.name),
-                                        arrayOf(filter), "generate", schematic.name, *arguments)
+                                        arrayOf(filter), "generate", title, *arguments)
   }
 
   override fun update(e: AnActionEvent) {
@@ -229,5 +230,5 @@ class AngularCliGenerateAction : DumbAwareAction() {
                                          && AngularCliUtil.findAngularCliFolder(project, file) != null
   }
 
-  override fun getActionUpdateThread() = ActionUpdateThread.BGT
+  override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.BGT
 }

@@ -11,8 +11,10 @@ import com.intellij.ide.impl.PatchProjectUtil
 import com.intellij.ide.impl.ProjectUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.PathManager
-import com.intellij.openapi.application.writeAction
+import com.intellij.openapi.application.WriteIntentReadAction
+import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.components.serviceAsync
+import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.blockingContext
 import com.intellij.openapi.progress.util.ProgressIndicatorBase
@@ -29,6 +31,7 @@ import com.intellij.openapi.util.registry.Registry
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.platform.backend.observation.Observation
 import kotlinx.coroutines.*
 import org.jetbrains.qodana.runActivityWithTiming
 import org.jetbrains.qodana.staticAnalysis.StaticAnalysisDispatchers
@@ -44,10 +47,10 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.io.path.writeText
 import kotlin.time.Duration.Companion.minutes
 
+private const val LOG_CONFIGURATION_ACTIVITIES_PERIOD_MINUTES = "qodana.log.configuration.period.minutes"
 private const val REGISTRY_STARTUP_TIMEOUT_MINUTES = "batch.inspections.startup.activities.timeout"
 
 class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
-
   suspend fun openProject(config: QodanaConfig): Project {
     QodanaWorkflowExtension.callBeforeProjectOpened(config)
 
@@ -75,7 +78,7 @@ class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
     )
 
     awaitStartupActivities(project)
-    writeAction { VirtualFileManager.getInstance().refreshWithoutFileWatcher(false) }
+    edtWriteAction { VirtualFileManager.getInstance().refreshWithoutFileWatcher(false) }
 
     reporter.reportMessage(1, InspectionsBundle.message("inspection.done"))
 
@@ -138,14 +141,28 @@ class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
 
   private fun CoroutineScope.installLogger(): Job {
     return launch {
-      HeadlessLogging.loggingFlow().collect { (severity, message) ->
-        when (severity) {
-          HeadlessLogging.SeverityKind.Info -> reporter.reportMessage(2, message.representation())
-          HeadlessLogging.SeverityKind.Warning -> reporter.reportMessage(1, message.representation())
-          HeadlessLogging.SeverityKind.Fatal -> when (message) {
-            is HeadlessLogging.Message.Exception -> reporter.reportError(message.exception)
-            is HeadlessLogging.Message.Plain -> reporter.reportError(message.message)
+      launch {
+        HeadlessLogging.loggingFlow().collect { (severity, message) ->
+          when (severity) {
+            HeadlessLogging.SeverityKind.Info -> reporter.reportMessage(2, message.representation())
+            HeadlessLogging.SeverityKind.Warning -> reporter.reportMessage(1, message.representation())
+            HeadlessLogging.SeverityKind.Fatal -> when (message) {
+              is HeadlessLogging.Message.Exception -> reporter.reportError(message.exception)
+              is HeadlessLogging.Message.Plain -> reporter.reportError(message.message)
+            }
           }
+        }
+      }
+      launch {
+        while (true) {
+          val logPeriodMinutes = System.getProperty(LOG_CONFIGURATION_ACTIVITIES_PERIOD_MINUTES, "10").toInt()
+          delay(logPeriodMinutes.minutes)
+          logger<QodanaProjectLoader>().info(
+            buildString {
+              appendLine("Awaited configuration activities:")
+              appendLine(Observation.dumpAwaitedActivitiesToString())
+            }
+          )
         }
       }
     }
@@ -154,7 +171,11 @@ class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
   suspend fun closeProject(config: QodanaConfig, project: Project) {
     QodanaWorkflowExtension.callBeforeProjectClose(project)
     val service = serviceAsync<ProjectManager>()
-    blockOn(StaticAnalysisDispatchers.UI) { service.closeAndDispose(project) }
+    blockOn(StaticAnalysisDispatchers.UI) {
+      WriteIntentReadAction.run {
+        service.closeAndDispose(project)
+      }
+    }
     QodanaWorkflowExtension.callAfterProjectClosed(config)
   }
 

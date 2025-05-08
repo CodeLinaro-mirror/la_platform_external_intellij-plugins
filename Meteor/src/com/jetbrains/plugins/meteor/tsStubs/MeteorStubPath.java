@@ -3,6 +3,7 @@ package com.jetbrains.plugins.meteor.tsStubs;
 import com.intellij.lang.javascript.ecmascript6.TypeScriptUtil;
 import com.intellij.openapi.vfs.VfsUtil;
 import com.intellij.openapi.vfs.VirtualFile;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 
 import java.net.URL;
@@ -10,8 +11,7 @@ import java.util.*;
 
 public final class MeteorStubPath {
   
-  @NotNull
-  public static VirtualFile getLastMeteorLib() {
+  public static @NotNull VirtualFile getLastMeteorLib() {
     return Arrays.stream(getStubDir().getChildren())
       .filter(file1 -> file1.getName().endsWith(TypeScriptUtil.TYPESCRIPT_DECLARATIONS_FILE_EXTENSION))
       .map(VFWrapper::new)
@@ -38,9 +38,10 @@ public final class MeteorStubPath {
     }
   }
 
-  static final class VersionNumber implements Comparable<VersionNumber> {
+  @ApiStatus.Internal
+  public static final class VersionNumber implements Comparable<VersionNumber> {
     final List<Integer> myOrderedVersions = new ArrayList<>();
-    String myFileName;
+    public String myFileName;
 
     VersionNumber(@NotNull String fileName) {
       myFileName = fileName;
