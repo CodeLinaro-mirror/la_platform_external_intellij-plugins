@@ -44,7 +44,7 @@ intellij {
   // BEGIN ANDROID STUDIO CHANGE
   // Set the IDE type to Studio and use a local instance coming from the build.
   type.set("AI")
-  localPath.set("${project.findProperty("injectedMavenRepo")}/android-studio")
+  localPath.set("${project.findProperty("injectedMavenRepo")}") // TODO(b/443297487): switch back to compiling against Studio.
   // END ANDROID STUDIO CHANGE
   plugins.set(defaultPluginRunMode.pluginDependencies)
 }
