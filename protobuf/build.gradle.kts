@@ -1,25 +1,4 @@
-// BEGIN ANDROID STUDIO CHANGE
-// With the 251 merge there are updates to the shared file ../contrib-configuration/settings.gradle.kts, but this build
-// file for protobuf was not updated in tandem. That means, unfortunately, that it's currently broken. This is tracked
-// with https://youtrack.jetbrains.com/issue/IJPL-180006.
-//
-// In the meantime, including the "old" version of that file here allows the build to work like it used to.
-repositories {
-  mavenCentral()
-  maven("https://cache-redirector.jetbrains.com/intellij-dependencies")
-  maven("https://www.jetbrains.com/intellij-repository/snapshots")
-  maven("https://packages.jetbrains.team/maven/p/grazi/grazie-platform-public")
-  maven("https://download.jetbrains.com/teamcity-repository")
-}
-
-rootProject.extensions.add("gradle.version", "8.5")
-
-rootProject.extensions.add("kotlin.jvmTarget", "17")
-rootProject.extensions.add("kotlin.freeCompilerArgs", listOf("-Xjvm-default=all"))
-
-rootProject.extensions.add("java.sourceCompatibility", "17")
-rootProject.extensions.add("java.targetCompatibility", "17")
-// END ANDROID STUDIO CHANGE
+apply(from = "../contrib-configuration/common.gradle.kts")
 
 /**
  * Initialize this property in a specific Gradle task to determine the plugin runtime layout
@@ -41,11 +20,6 @@ dependencies {
 
 intellij {
   pluginName.set("protobuf")
-  // BEGIN ANDROID STUDIO CHANGE
-  // Set the IDE type to Studio and use a local instance coming from the build.
-  type.set("AI")
-  localPath.set("${project.findProperty("injectedMavenRepo")}") // TODO(b/443297487): switch back to compiling against Studio.
-  // END ANDROID STUDIO CHANGE
   plugins.set(defaultPluginRunMode.pluginDependencies)
 }
 
@@ -111,26 +85,6 @@ tasks {
   runIde {
     autoReloadPlugins.set(false)
   }
-  // BEGIN ANDROID STUDIO CHANGE
-  // The :buildPlugin task does not drop its binary into a location accessible from Bazel,
-  // so we need a task to do that manually.
-  register<Copy>("buildPluginFromBazel") {
-    dependsOn(":buildPlugin")
-    from("build/libs/protobuf.jar")
-    into(System.getenv("BUILD_DIR"))
-  }
-  // The following tasks are needed to either define tasks explicitly or set default values
-  // so that the gradle build running from gradle works without fetching any external deps.
-  prepareSandbox {}
-  instrumentCode {
-    // This version must be in sync with the `java-compiler-ant-tasks` dependency specified
-    // in //tools/vendor/google/aswb/third_party/java/jetbrains/protobuf:maven_dependencies.
-    compilerVersion = "243.22562.145"
-  }
-  runPluginVerifier {
-    downloadDir = ""
-  }
-  // END ANDROID STUDIO CHANGE
 }
 
 fun ext(name: String): String {

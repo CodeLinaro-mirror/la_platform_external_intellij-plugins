@@ -18,11 +18,17 @@
     </ul>
   ]]></description>
 
+  <!--
+      BEGIN ANDROID STUDIO CHANGE
+      This was changed with the 252 merge. We may decide to add python and go, but currently
+      it is not included.
   <content>
     <module name="intellij.protoeditor.go"/>
     <module name="intellij.protoeditor.python"/>
     <module name="intellij.protoeditor.jvm"/>
   </content>
+  END ANDROID STUDIO CHANGE
+  -->
 
   <dependencies>
     <plugin id="com.intellij.modules.lang"/>
