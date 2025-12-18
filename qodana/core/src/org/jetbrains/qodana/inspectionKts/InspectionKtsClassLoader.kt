@@ -3,6 +3,7 @@ package org.jetbrains.qodana.inspectionKts
 import com.intellij.ide.plugins.IdeaPluginDescriptor
 import com.intellij.ide.plugins.IdeaPluginDescriptorImpl
 import com.intellij.ide.plugins.PluginManagerCore.plugins
+import com.intellij.ide.plugins.contentModules
 import com.intellij.openapi.util.text.StringHash
 import com.intellij.util.containers.ContainerUtil
 import com.intellij.util.containers.JBIterable
@@ -28,7 +29,7 @@ internal class InspectionKtsClassLoader : ClassLoader(null) {
     val hasBase = p0 > 0
     val p1 = if (hasBase) name.indexOf("$", p0 + 1) else -1
     val base = if (hasBase) name.substring(0, max(p0, p1)) else name
-    val hash = StringHash.calc(base)
+    val hash = StringHash.buz(base)
 
     var c: Class<*>? = null
     val guess1 = myLuckyGuess[hash] // cached loader or "this" if not found
@@ -148,15 +149,9 @@ private class InspectionKtsPluginWithSubModulesClassLoader(
     fun forPlugin(plugin: IdeaPluginDescriptor): InspectionKtsPluginWithSubModulesClassLoader? {
       val pluginClassLoader = plugin.pluginClassLoader ?: return null
       val pluginImpl = (plugin as? IdeaPluginDescriptorImpl) ?: return null
-      val subModulesClassLoaders = pluginImpl.content.modules.mapNotNull {
-        val subModulePluginDescriptor = try {
-          it.requireDescriptor()
-        }
-        catch (_ : IllegalStateException) {
-          null
-        } ?: return@mapNotNull null
-        val modulePackage = subModulePluginDescriptor.packagePrefix ?: return@mapNotNull null
-        SubModuleClassLoader(modulePackage, subModulePluginDescriptor.classLoader)
+      val subModulesClassLoaders = pluginImpl.contentModules.mapNotNull {
+        val modulePackage = it.packagePrefix ?: return@mapNotNull null
+        SubModuleClassLoader(modulePackage, it.classLoader)
       }
       return InspectionKtsPluginWithSubModulesClassLoader(pluginClassLoader, subModulesClassLoaders)
     }

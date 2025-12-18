@@ -13,6 +13,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.NlsSafe
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.prettierjs.formatting.PrettierFormattingApplier
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.util.concurrency.annotations.RequiresReadLock
@@ -26,7 +27,7 @@ private class PrettierActionOnSave : ActionsOnSaveFileDocumentManagerListener.Do
 
   override suspend fun updateDocument(project: Project, document: Document) {
     val (file, psiFile) = readAction { getFileToProcess(project, document) } ?: return
-    runPrettierAsActionOnSave(file, psiFile)
+    runPrettierAsActionOnSave(file, psiFile, document)
   }
 
   @RequiresReadLock
@@ -34,32 +35,31 @@ private class PrettierActionOnSave : ActionsOnSaveFileDocumentManagerListener.Do
     val prettierConfiguration = PrettierConfiguration.getInstance(project).takeIf { it.isRunOnSave } ?: return null
     val file = FileDocumentManager.getInstance().getFile(document) ?: return null
     val psiFile = PsiManager.getInstance(project).findFile(file) ?: return null
-    if (!PrettierUtil.checkNodeAndPackage(psiFile, null, PrettierUtil.NOOP_ERROR_HANDLER)) return null
 
     if (prettierConfiguration.isRunOnReformat) {
       val onSaveOptions = FormatOnSaveOptions.getInstance(project)
-      if (onSaveOptions.isRunOnSaveEnabled && onSaveOptions.isFileTypeSelected(file.fileType)) {
-        // already processed as com.intellij.prettierjs.PrettierPostFormatProcessor
+      if (onSaveOptions.isRunOnSaveEnabled && onSaveOptions.isFileTypeSelected(file.fileType)) { // already processed as com.intellij.prettierjs.PrettierPostFormatProcessor
         return null
       }
     }
 
-    if (!PrettierUtil.isFormattingAllowedForFile(project, file)) return null
+    if (!isPrettierFormattingAllowedFor(project, file)) return null
 
     return file to psiFile
   }
 
-  private suspend fun runPrettierAsActionOnSave(file: VirtualFile, psiFile: PsiFile) {
+  private suspend fun runPrettierAsActionOnSave(file: VirtualFile, psiFile: PsiFile, document: Document) {
     val project = psiFile.project
 
     withContext(Dispatchers.EDT + ModalityState.nonModal().asContextElement()) {
-      ReformatWithPrettierAction.ensureConfigsSaved(listOf(file), project)
+      ensureConfigsSaved(listOf(file), project)
     }
 
-    val result = ReformatWithPrettierAction.performRequestForFile(psiFile, null) ?: return
-
+    val result = ReformatWithPrettierAction.performRequestForFile(psiFile, null, null) ?: return
+    val formattedContent = result.result ?: return
+    val strategy = readAction { PrettierFormattingApplier.from(document, psiFile, formattedContent) }
     writeCommandAction(project, PrettierBundle.message("reformat.with.prettier.command.name")) {
-      ReformatWithPrettierAction.applyFormatResult(project, file, result)
+      strategy.apply(project, psiFile)
     }
   }
 }

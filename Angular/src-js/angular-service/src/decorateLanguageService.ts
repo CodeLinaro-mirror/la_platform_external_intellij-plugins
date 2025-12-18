@@ -1,6 +1,6 @@
 import {type CodeInformation, Language, type SourceScript} from "@volar/language-core"
 import type * as TS from "./tsserverlibrary.shim"
-import type {GetElementTypeResponse, Range} from "tsc-ide-plugin/protocol"
+import type {GetElementTypeResponse, Range, TypeRequestKind} from "tsc-ide-plugin/protocol"
 import type {ReverseMapper} from "tsc-ide-plugin/ide-get-element-type"
 import {getServiceScript} from "@volar/typescript/lib/node/utils"
 import {type TypeScriptServiceScript} from "@volar/typescript"
@@ -54,14 +54,16 @@ export function createUnboundReverseMapper(language: Language<string>, languageS
         let generatedRangePosStart = ts.getPositionOfLineAndCharacter(generatedFile, generatedRange.start.line, generatedRange.start.character)
         let generatedRangePosEnd = ts.getPositionOfLineAndCharacter(generatedFile, generatedRange.end.line, generatedRange.end.character)
 
-        const sourceRange = toSourceRange(sourceScript, language, serviceScript, generatedRangePosStart, generatedRangePosEnd, false, it => it.types || it.reverseTypes);
+        const sourceRange = toSourceRange(undefined, language, serviceScript, generatedRangePosStart, generatedRangePosEnd, true, it => it.types || it.reverseTypes);
 
         if (sourceRange !== undefined) {
+          let targetFile = program?.getSourceFile(sourceRange[0])
+          if (!targetFile) return undefined;
           return {
             fileName: sourceRange[0],
             sourceRange: {
-              start: sourceFile.getLineAndCharacterOfPosition(sourceRange[1]),
-              end: sourceFile.getLineAndCharacterOfPosition(sourceRange[2]),
+              start: targetFile.getLineAndCharacterOfPosition(sourceRange[1]),
+              end: targetFile.getLineAndCharacterOfPosition(sourceRange[2]),
             },
           }
         }
@@ -76,9 +78,12 @@ export function createUnboundReverseMapper(language: Language<string>, languageS
 
 export function decorateIdeLanguageServiceExtensions(language: Language<string>, languageService: TS.LanguageService, unboundReverseMapper: UnboundReverseMapper) {
 
-  let {webStormGetElementType, webStormGetTypeProperties, webStormGetSymbolType} = languageService
+  let {webStormGetElementType, webStormGetTypeProperties, webStormGetTypeProperty, webStormGetSymbolType} = languageService
 
-  if (webStormGetElementType === undefined || webStormGetElementType === undefined || webStormGetSymbolType === undefined)
+  if (webStormGetElementType === undefined ||
+    webStormGetElementType === undefined ||
+    webStormGetTypeProperty === undefined ||
+    webStormGetSymbolType === undefined)
     return
 
   languageService.webStormGetElementType = (
@@ -86,7 +91,7 @@ export function decorateIdeLanguageServiceExtensions(language: Language<string>,
     fileName: string,
     startOffset: number,
     endOffset: number,
-    isContextual: boolean,
+    typeRequestKind: TypeRequestKind,
     forceReturnType: boolean,
     cancellationToken: TS.CancellationToken,
     reverseMapper?: ReverseMapper,
@@ -103,12 +108,12 @@ export function decorateIdeLanguageServiceExtensions(language: Language<string>,
     if (serviceScript && sourceFile && generatedFile) {
       const generatedRange = toGeneratedRange(language, serviceScript, sourceScript, startOffset, endOffset, (it) => it.types);
       if (generatedRange !== undefined) {
-        return webStormGetElementType(ts, targetScript.id, generatedRange[0], generatedRange[1], isContextual, forceReturnType, cancellationToken, unboundReverseMapper.bind(null, ts))
+        return webStormGetElementType(ts, targetScript.id, generatedRange[0], generatedRange[1], typeRequestKind, forceReturnType, cancellationToken, unboundReverseMapper.bind(null, ts))
       }
       return undefined;
     }
     else {
-      return webStormGetElementType(ts, fileName, startOffset, endOffset, isContextual, forceReturnType, cancellationToken, reverseMapper)
+      return webStormGetElementType(ts, fileName, startOffset, endOffset, typeRequestKind, forceReturnType, cancellationToken, reverseMapper)
     }
   }
 
@@ -130,6 +135,15 @@ export function decorateIdeLanguageServiceExtensions(language: Language<string>,
     return webStormGetTypeProperties(ts, typeId, cancellationToken, unboundReverseMapper.bind(null, ts))
   }
 
+  languageService.webStormGetTypeProperty = (
+    ts,
+    typeId: number,
+    propertyName: string,
+    cancellationToken: TS.CancellationToken,
+    _reverseMapper?: ReverseMapper,
+  ) => {
+    return webStormGetTypeProperty(ts, typeId, propertyName, cancellationToken, unboundReverseMapper.bind(null, ts))
+  }
 }
 
 export function decorateNgLanguageServiceExtensions(
@@ -138,18 +152,22 @@ export function decorateNgLanguageServiceExtensions(
   unboundReverseMapper: UnboundReverseMapper,
   webStormGetElementType: TS.LanguageService["webStormGetElementType"]) {
   languageService.webStormNgGetGeneratedElementType = (
-    ts, fileName, startOffset, endOffset, forceReturnType, cancellationToken
+    ts, fileName, range, forceReturnType, cancellationToken
   ) => {
     let program = languageService.getProgram();
     if (!program) {
       return undefined
     }
-    const sourceFile = program.getSourceFile(fileName);
-    if (!sourceFile) {
-      return undefined
-    }
 
-    return webStormGetElementType(ts, fileName, startOffset, endOffset, false, forceReturnType, cancellationToken, unboundReverseMapper.bind(null, ts))
+    const [_serviceScript, targetScript, _sourceScript] = getServiceScript(language, fileName);
+    const generatedFile = targetScript ? program?.getSourceFile(targetScript.id) : undefined;
+    if (!generatedFile)
+      return undefined;
+
+    let startOffset = ts.getPositionOfLineAndCharacter(generatedFile, range.start.line, range.start.character)
+    let endOffset = ts.getPositionOfLineAndCharacter(generatedFile, range.end.line, range.end.character)
+
+    return webStormGetElementType(ts, fileName, startOffset, endOffset, "Default", forceReturnType, cancellationToken, unboundReverseMapper.bind(null, ts))
   }
 }
 

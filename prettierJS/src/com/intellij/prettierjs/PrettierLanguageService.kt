@@ -4,7 +4,6 @@ package com.intellij.prettierjs
 import com.intellij.javascript.nodejs.util.NodePackage
 import com.intellij.javascript.nodejs.util.NodePackageRef
 import com.intellij.lang.javascript.buildTools.npm.PackageJsonUtil
-import com.intellij.openapi.components.service
 import com.intellij.openapi.project.BaseProjectDirectories
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
@@ -18,12 +17,12 @@ interface PrettierLanguageService {
     text: String,
     prettierPackage: NodePackage,
     range: TextRange?,
-  ): CompletableFuture<FormatResult?>?
+  ): CompletableFuture<FormatResult?>
 
   fun resolveConfig(
     filePath: String,
     prettierPackage: NodePackage,
-  ): CompletableFuture<ResolveConfigResult?>?
+  ): CompletableFuture<ResolveConfigResult?>
 
   companion object {
     @JvmStatic
@@ -36,7 +35,7 @@ interface PrettierLanguageService {
       if (workingDirectory == null) {
         workingDirectory = contextFile.getParent()
       }
-      return project.service<PrettierLanguageServiceManager>()
+      return PrettierLanguageServiceManager.getInstance(project)
         .useService<PrettierLanguageService, Throwable>(workingDirectory, NodePackageRef.create(prettierPackage)) { it }
     }
   }
@@ -44,20 +43,22 @@ interface PrettierLanguageService {
 
   class FormatResult private constructor(
     @JvmField val result: String?,
+    @JvmField val cursorOffset: Int,
     @JvmField val error: String?,
     @JvmField val ignored: Boolean,
     @JvmField val unsupported: Boolean,
   ) {
     companion object {
-      val IGNORED: FormatResult = FormatResult(null, null, true, false)
+      val IGNORED: FormatResult = FormatResult(null, -1, null, true, false)
 
       @JvmField
-      val UNSUPPORTED: FormatResult = FormatResult(null, null, false, true)
+      val UNSUPPORTED: FormatResult = FormatResult(null, -1, null, false, true)
 
       @JvmStatic
-      fun error(error: String): FormatResult = FormatResult(null, error, false, false)
+      fun error(error: String): FormatResult = FormatResult(null, -1, error, false, false)
 
-      fun formatted(result: String): FormatResult = FormatResult(result, null, false, false)
+      @JvmStatic
+      fun formatted(result: String, cursorOffset: Int): FormatResult = FormatResult(result, cursorOffset, null, false, false)
     }
   }
 

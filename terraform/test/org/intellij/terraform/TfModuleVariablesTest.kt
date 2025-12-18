@@ -1,3 +1,4 @@
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.intellij.terraform
 
 import com.intellij.codeInsight.codeVision.CodeVisionHost
@@ -12,11 +13,11 @@ import com.intellij.testFramework.fixtures.CodeInsightTestFixture
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.intellij.terraform.config.inspection.HCLBlockMissingPropertyInspection
+import org.intellij.terraform.config.inspection.HclBlockMissingPropertyInspection
 import org.intellij.terraform.config.inspection.TfDuplicatedVariableInspection
 import org.intellij.terraform.config.inspection.TfVARSIncorrectElementInspection
 import org.intellij.terraform.config.model.TypeModelProvider
-import org.intellij.terraform.config.model.local.LocalSchemaService
+import org.intellij.terraform.config.model.local.TfLocalSchemaService
 
 class TfModuleVariablesTest() : TfModuleVariablesTestBase("terraform/variables/tf-modules-subdirs") {
 
@@ -96,13 +97,13 @@ abstract class TfModuleVariablesTestBase(private val testDataRoot: String) : Bas
     myFixture.enableInspections(
       TfVARSIncorrectElementInspection::class.java,
       TfDuplicatedVariableInspection::class.java,
-      HCLBlockMissingPropertyInspection::class.java,
+      HclBlockMissingPropertyInspection::class.java,
     )
     runWriteActionAndWait {
       myFixture.copyDirectoryToProject(testDataRoot, ".")
     }
     timeoutRunBlocking {
-      project.service<LocalSchemaService>().awaitModelsReady()
+      project.service<TfLocalSchemaService>().awaitModelsReady()
     }
   }
 

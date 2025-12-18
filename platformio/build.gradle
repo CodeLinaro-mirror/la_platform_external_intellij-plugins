@@ -25,11 +25,9 @@ version '232.SNAPSHOT'
 intellij {
   type = "CL"
   version = "LATEST-EAP-SNAPSHOT"
-  plugins = ["com.intellij.cidr.base",
-             "nativeDebug-plugin",
+  plugins = ["nativeDebug-plugin",
              "com.intellij.clion",
              "com.intellij.clion.embedded",
-             "clion-ide",
              "terminal"]
 }
 
@@ -40,6 +38,3 @@ sourceSets {
   test.resources.srcDirs = ['test-resources']
 }
 
-dependencies {
-  compileOnly "org.java-websocket:Java-WebSocket:1.3.0"
-}

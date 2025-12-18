@@ -1,9 +1,11 @@
 package org.angular2.codeInsight
 
 import com.intellij.javascript.testFramework.web.WebFrameworkTestConfigurator
-import com.intellij.webSymbols.testFramework.checkDocumentationAtCaret
+import com.intellij.polySymbols.testFramework.checkDocumentationAtCaret
 import org.angular2.Angular2TestCase
 import org.angular2.Angular2TestModule
+import org.angular2.Angular2TestModule.ANGULAR_CORE_20_1_4
+import org.angular2.Angular2TestModule.NGRX_SIGNALS_20_1_0
 import org.angular2.Angular2TsConfigFile
 
 class Angular2DocumentationTest : Angular2TestCase("documentation", true) {
@@ -94,11 +96,16 @@ class Angular2DocumentationTest : Angular2TestCase("documentation", true) {
 
   fun testDeferBlockOnTrigger() = doTest(Angular2TestModule.ANGULAR_CORE_17_3_0, ext = "html")
 
-  fun testDeferBlockHydrate() = doTest(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4, ext = "html")
+  fun testDeferBlockHydrate() = doTest(Angular2TestModule.ANGULAR_CORE_19_2_0, ext = "html")
 
-  fun testDeferBlockHydrateNever() = doTest(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4, ext = "html")
+  fun testDeferBlockHydrateNever() = doTest(Angular2TestModule.ANGULAR_CORE_19_2_0, ext = "html")
 
   fun testDefaultValueJSDoc() = doTest()
+
+  fun testUnknownNgClass() = doTest()
+
+  fun testSignalStore() = doTest(ANGULAR_CORE_20_1_4, NGRX_SIGNALS_20_1_0,
+                                 configurators = listOf(Angular2TsConfigFile()))
 
   private fun doTestWithDeps(useConfig: Boolean = false) {
     doConfiguredTest(Angular2TestModule.ANGULAR_CORE_16_2_8,

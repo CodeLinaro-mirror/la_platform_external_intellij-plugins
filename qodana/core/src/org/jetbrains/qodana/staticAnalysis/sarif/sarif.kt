@@ -62,11 +62,15 @@ internal const val RELATED_PROBLEMS_CHILD_HASH_PROP = "relatedProblemsChildHash"
 internal const val RELATED_PROBLEMS_ROOT_HASH_PROP = "relatedProblemsRootHash"
 
 internal const val PROBLEM_TYPE = "problemType"
+internal const val PROBLEM_HAS_FIXES = "hasFixes"
+internal const val PROBLEM_HAS_CLEANUP = "hasCleanup"
 
 fun createSarifReport(runs: List<Run>): SarifReport {
   val schema = URI("https://raw.githubusercontent.com/schemastore/schemastore/master/src/schemas/json/sarif-2.1.0-rtm.5.json")
   return SarifReport(SarifReport.Version._2_1_0, runs).`with$schema`(schema)
 }
+
+fun createInvocation(): Invocation = Invocation(true).withStartTimeUtc(Instant.now())
 
 fun createRun(): Run {
   val driver = createDriver()
@@ -74,11 +78,26 @@ fun createRun(): Run {
 
   return Run(tool)
     .withInvocations(
-      listOf(Invocation(true).withStartTimeUtc(Instant.now()))
+      listOf(createInvocation())
     )
     .withProperties(PropertyBag().apply {
       put("deviceId", EventLogConfiguration.getInstance().getOrCreate("FUS").deviceId)
     })
+}
+
+internal fun SarifReport.getOrCreateRun(): Run {
+  return if (runs.isNotEmpty()) {
+    runs.first()
+  } else {
+    val run = createRun()
+    withRuns(listOf(run))
+    run
+  }
+}
+
+internal fun Result.hasFixes(): Boolean {
+  val props = this.properties ?: return false
+  return props.get(PROBLEM_HAS_FIXES) == true || props.get(PROBLEM_HAS_CLEANUP) == true
 }
 
 internal fun automationDetails(project: Project, analysisKind: AnalysisKind) =

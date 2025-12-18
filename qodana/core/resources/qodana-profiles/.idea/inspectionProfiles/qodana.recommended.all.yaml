@@ -44,6 +44,8 @@ groups:
       - "category:General"
       - "category:TOML"
       - "JSInspections"
+      - "category:Ruby"
+      - "category:RBS"
       - "category:Security"
 
       # qodana4cpp inspections
@@ -69,6 +71,7 @@ groups:
 
   - groupId: ExcludedInspections # list of inspections disabled by specific reason
     inspections:
+      #JVM
       - Annotator # substituted by JavaAnnotator in sanity
       - KotlinAnnotator # works in "sanity" inspections
       - JavaAnnotator # works in "sanity" inspections
@@ -100,7 +103,11 @@ groups:
       - PyInterpreterInspection # Sanity
       - PyUnresolvedReferencesInspection # Sanity
       - PyDataclassInspection # Untill PY-77817 fixed, too many critical FP
+      - PyArgumentListInspection # QD-11389 FPs on real python projects (due to python being dynamic and not type friendly)
+      - PyTypeCheckerInspection # QD-11389 FPs on real python projects (due to python being dynamic and not type friendly)
 
+      #Ruby
+      -
       #Security
       - HttpUrlsUsage # Spam
 
@@ -139,6 +146,7 @@ inspections:
       - "scope#$gitignore" # $gitignore scope available only in qodana execution
       - "scope#test:*..*"
       - "scope#file:buildSrc/*"
+      - "**.md" # Provides lot's of false positives on embedded code examples
   - group: "category:JavaScript and TypeScript"
     ignore:
       - "**/resources/**"
@@ -158,4 +166,3 @@ inspections:
   - inspection: NullableProblems
     options:
       IGNORE_EXTERNAL_SUPER_NOTNULL: true
-

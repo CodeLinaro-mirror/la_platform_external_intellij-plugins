@@ -1048,13 +1048,37 @@ public class RequestUtilities {
    * }
    * </pre>
    */
-  public static JsonObject generateClientCapabilities(String idValue, List<String> requests, boolean supportsUris) {
+  public static JsonObject generateClientCapabilities(String idValue,
+                                                      List<String> requests,
+                                                      boolean supportsUris,
+                                                      boolean supportsWorkspaceApplyEdits) {
     JsonObject params = new JsonObject();
     params.add(REQUESTS, buildJsonElement(requests));
     if (supportsUris) {
       params.addProperty("supportsUris", supportsUris);
     }
+
+    if (supportsWorkspaceApplyEdits) {
+      JsonObject workspace = new JsonObject();
+      workspace.addProperty("applyEdit", true);
+
+      JsonObject workspaceEdit = new JsonObject();
+      workspaceEdit.addProperty("documentChanges", false);
+      workspace.add("workspaceEdit", workspaceEdit);
+
+      JsonObject lspCapabilities = new JsonObject();
+      lspCapabilities.add("workspace", workspace);
+
+      params.add("lspCapabilities", lspCapabilities);
+    }
+
     return buildJsonObjectRequest(idValue, METHOD_SERVER_SET_CAPABILITIES, params);
+  }
+
+  public static JsonObject generateConnectToDtd(String idValue, String uri) {
+    JsonObject lspParams = new JsonObject();
+    lspParams.addProperty("uri", uri);
+    return generateLSPMessage(idValue, "dart/connectToDtd", lspParams);
   }
 
   /**

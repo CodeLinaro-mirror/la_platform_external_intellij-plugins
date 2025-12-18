@@ -30,6 +30,8 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
 
   fun testGlobalThis() = checkHighlighting(dir = true)
 
+  fun testGlobalThisNg19() = checkHighlighting(ANGULAR_CORE_19_2_0, dir = true, configureFileName = "globalThis.html")
+
   fun testComplexGenerics() = checkHighlighting(dir = true)
 
   fun testUnknownTagsAttributesInlineTemplate() = checkHighlighting(extension = "ts")
@@ -147,7 +149,7 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
   }
 
   fun testBlockDeferHydrateNg19() {
-    checkHighlighting(ANGULAR_CORE_19_0_0_NEXT_4, extension = "ts")
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
   }
 
   fun testBlockFor() = checkHighlighting(ANGULAR_CORE_17_3_0, extension = "ts")
@@ -155,6 +157,8 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
   fun testBlockForMultiVars() = checkHighlighting(ANGULAR_CORE_17_3_0, extension = "ts")
 
   fun testBlockIf() = checkHighlighting(ANGULAR_CORE_17_3_0, extension = "ts")
+
+  fun testBlockIfNg20_2() = checkHighlighting(ANGULAR_CORE_20_2_2, extension = "ts")
 
   fun testBlockSwitch() = checkHighlighting(ANGULAR_CORE_17_3_0, extension = "ts")
 
@@ -177,6 +181,9 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
 
   fun testForBlockIterableType() = checkHighlighting(ANGULAR_CORE_17_3_0, ANGULAR_COMMON_17_3_0, RXJS_7_8_1,
                                                      strictTemplates = true, extension = "ts")
+
+  fun testForBlockAliasVars() =
+    checkHighlighting(ANGULAR_CORE_18_2_1, ANGULAR_COMMON_18_2_1, extension = "ts")
 
   fun testDeferBlockSemanticHighlighting() = checkHighlighting(ANGULAR_CORE_17_3_0,
                                                                strictTemplates = true, extension = "html", checkSymbolNames = true)
@@ -251,6 +258,11 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
       checkHighlightingWithCrLfEnsured()
     }
 
+  fun testCrLfComponentFileDirectives() =
+    doConfiguredTest(ANGULAR_CORE_19_2_0, extension = "ts", configurators = listOf(Angular2TsConfigFile())) {
+      checkHighlightingWithCrLfEnsured()
+    }
+
   fun testTsconfigPriority() =
     checkHighlighting(ANGULAR_CORE_17_3_0, extension = "html", dir = true, configureFileName = "src/component.html",
                       configurators = listOf())
@@ -265,7 +277,7 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
     checkHighlighting(ANGULAR_CORE_18_2_1, dir = true, configureFileName = "typeof.html")
 
   fun testTypeofNg19() =
-    checkHighlighting(ANGULAR_CORE_19_0_0_NEXT_4, dir = true, configureFileName = "typeof.html")
+    checkHighlighting(ANGULAR_CORE_19_2_0, dir = true, configureFileName = "typeof.html")
 
   fun testConfigWithMapping() =
     checkHighlighting(ANGULAR_CORE_18_2_1, dir = true, configureFileName = "projects/frontend/src/app/app.component.html",
@@ -314,11 +326,113 @@ class Angular2HighlightingTest : Angular2TestCase("highlighting", true) {
   fun testViewChildrenSignalSyntax() =
     checkHighlighting(ANGULAR_CORE_18_2_1, ANGULAR_COMMON_18_2_1, extension = "ts", checkSymbolNames = true)
 
+  fun testReferenceOnTagWithTemplateBindings() =
+    checkHighlighting(ANGULAR_CORE_18_2_1, ANGULAR_COMMON_18_2_1, extension = "ts")
+
   fun testTemplateBindingsNgFor() =
     checkHighlighting(ANGULAR_CORE_18_2_1, ANGULAR_COMMON_18_2_1, extension = "ts")
 
   fun testNoDuplicatedUnresolvedPipeError() =
     checkHighlighting(ANGULAR_CORE_18_2_1, ANGULAR_COMMON_18_2_1, extension = "ts")
+
+  fun testObjectInitializerInTemplate() =
+    checkHighlighting(ANGULAR_CORE_18_2_1, dir = true, configureFileName = "app.component.html")
+
+  fun testTemplateLiteral18() =
+    checkHighlighting(ANGULAR_CORE_18_2_1, extension = "html")
+
+  fun testTemplateLiteral19_2() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "html")
+
+  fun testTemplateLiteralInline18() =
+    checkHighlighting(ANGULAR_CORE_18_2_1, extension = "ts")
+
+  fun testTemplateLiteralInline19_2() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
+
+  fun testInKeywordNg19() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
+
+  fun testInKeywordNg20() =
+    checkHighlighting(ANGULAR_CORE_20_0_0_NEXT_3, extension = "ts")
+
+  fun testHostAttributeToken() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, dir = true, configureFileName = "app.component.html")
+
+  fun testHostAttributeTokenInline() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
+
+  fun testCreateComponentBindings() =
+    checkHighlighting(ANGULAR_CORE_20_0_0_NEXT_3, extension = "ts")
+
+  fun testHostDirectiveWithInheritance() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
+
+  fun testNgContentElementSelector() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
+
+  fun testNgDeepSemantic() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "css", checkSymbolNames = true, checkInformation = false, checkWarnings = false, checkWeakWarnings = false)
+
+  fun testSignalStore() =
+    checkHighlighting(ANGULAR_CORE_20_1_4, NGRX_SIGNALS_20_1_0, extension = "ts",
+                      checkSymbolNames = true)
+
+  fun testCssCustomProperty() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "ts")
+
+  fun testCssCustomPropertyExternalTemplate() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, dir = true, configureFileName = "test.css")
+
+  fun testNoKeyupEventCodeModifierNg13() =
+    checkHighlighting(ANGULAR_CORE_13_3_5, extension = "html")
+
+  fun testKeyupEventCodeModifierNg15() =
+    checkHighlighting(ANGULAR_CORE_15_1_5, extension = "html")
+
+  fun testKeydownCaseNonsensitive() =
+    checkHighlighting(ANGULAR_CORE_15_1_5, extension = "html")
+
+  fun testVoidOperatorNg20() =
+    checkHighlighting(ANGULAR_CORE_20_0_0_NEXT_3, extension = "html")
+
+  fun testVoidOperatorNg19() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "html")
+
+  fun testExponentialOperatorNg20() =
+    checkHighlighting(ANGULAR_CORE_20_0_0_NEXT_3, extension = "html")
+
+  fun testExponentialOperatorNg19() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, extension = "html")
+
+  fun testAssignmentOperatorsNg20() =
+    checkHighlighting(ANGULAR_CORE_20_0_0_NEXT_3, extension = "html", dir = true)
+
+  fun testAssignmentOperatorsNg20_1() =
+    checkHighlighting(ANGULAR_CORE_20_1_4, extension = "html", dir = true)
+
+  fun testNewAngularAnimationAttributes() =
+    checkHighlighting(ANGULAR_CORE_20_2_2, extension = "ts", checkSymbolNames = true)
+
+  fun testNewAngularAnimationEvents() =
+    checkHighlighting(ANGULAR_CORE_20_2_2, extension = "ts")
+
+  fun testIonic8() =
+    checkHighlighting(ANGULAR_CORE_19_2_0, IONIC_ANGULAR_8_4_3, IONIC_CORE_8_4_3,
+                      configurators = listOf(Angular2TsConfigFile(strictTemplates = true)),
+                      configureFileName = "app.component.html", dir = true)
+
+  fun testDirectiveWithExportDefault() =
+    checkHighlighting(ANGULAR_CORE_20_1_4, extension = "html", dir = true)
+
+  fun testUnusedSymbolSuppressionInBlock() =
+    checkHighlighting(ANGULAR_CORE_20_1_4, extension = "html", dir = true)
+
+  fun testUnusedSymbolSuppressionInTemplateBindings() =
+    checkHighlighting(ANGULAR_CORE_20_1_4, extension = "ts")
+
+  fun testListenerInNestedIfBlocks() =
+    checkHighlighting(ANGULAR_CORE_20_1_4, extension = "ts")
 
   override fun setUp() {
     super.setUp()

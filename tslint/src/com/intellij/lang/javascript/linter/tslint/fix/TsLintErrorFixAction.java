@@ -10,6 +10,7 @@ import com.intellij.openapi.command.WriteCommandAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.util.text.StringUtilRt;
@@ -24,7 +25,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 
 
-public class TsLintErrorFixAction extends JSLinterFixSingleErrorBaseAction {
+public class TsLintErrorFixAction extends JSLinterFixSingleErrorBaseAction implements DumbAware {
 
   @SafeFieldForPreview
   private final @NotNull TsLinterError myError;
@@ -41,15 +42,15 @@ public class TsLintErrorFixAction extends JSLinterFixSingleErrorBaseAction {
   }
 
   @Override
-  public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile file) {
-    return super.isAvailable(project, editor, file)
+  public boolean isAvailable(@NotNull Project project, Editor editor, PsiFile psiFile) {
+    return super.isAvailable(project, editor, psiFile)
            && myError.getFixInfo() != null
            && !StringUtil.equals(myError.getCode(), "linebreak-style");
   }
 
   @Override
-  public void invoke(@NotNull Project project, Editor editor, PsiFile file) throws IncorrectOperationException {
-    if (!isAvailable(project, editor, file)) {
+  public void invoke(@NotNull Project project, Editor editor, PsiFile psiFile) throws IncorrectOperationException {
+    if (!isAvailable(project, editor, psiFile)) {
       return;
     }
 
@@ -65,13 +66,13 @@ public class TsLintErrorFixAction extends JSLinterFixSingleErrorBaseAction {
 
     WriteCommandAction.runWriteCommandAction(project, getText(), null, () -> {
       Document document = editor.getDocument();
-      String separator = FileDocumentManager.getInstance().getLineSeparator(file.getViewProvider().getVirtualFile(), project);
+      String separator = FileDocumentManager.getInstance().getLineSeparator(psiFile.getViewProvider().getVirtualFile(), project);
       if (!applyReplacements(document, separator, replacements)) return;
 
       PsiDocumentManager.getInstance(project).commitDocument(document);
     });
 
-    DaemonCodeAnalyzer.getInstance(project).restart(file);
+    DaemonCodeAnalyzer.getInstance(project).restart(psiFile, this);
   }
 
   private static boolean applyReplacements(@NotNull Document document,

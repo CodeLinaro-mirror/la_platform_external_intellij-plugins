@@ -1,4 +1,4 @@
-// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.intellij.terraform.config.codeinsight
 
 import com.intellij.codeInsight.completion.CompletionParameters
@@ -6,16 +6,30 @@ import com.intellij.codeInsight.completion.CompletionUtilCore
 import com.intellij.codeInsight.completion.util.ParenthesesInsertHandler
 import com.intellij.codeInsight.lookup.LookupElement
 import com.intellij.codeInsight.lookup.LookupElementBuilder
+import com.intellij.codeInsight.lookup.LookupElementBuilder.create
 import com.intellij.codeInsight.lookup.LookupElementPresentation
 import com.intellij.codeInsight.lookup.LookupElementRenderer
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.components.service
 import com.intellij.openapi.util.NlsSafe
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
-import com.intellij.psi.impl.DebugUtil
+import com.intellij.psi.codeStyle.CodeStyleManager
 import org.intellij.terraform.TerraformIcons
+import org.intellij.terraform.config.Constants.HCL_COUNT_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_DATASOURCE_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_EPHEMERAL_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_LOCAL_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_MODULE_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_PATH_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_SELF_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_TERRAFORM_IDENTIFIER
+import org.intellij.terraform.config.Constants.HCL_VAR_IDENTIFIER
 import org.intellij.terraform.config.TerraformFileType
+import org.intellij.terraform.config.documentation.psi.HclFakeElementPsiFactory
 import org.intellij.terraform.config.model.*
+import org.intellij.terraform.config.psi.TfElementGenerator
 import org.intellij.terraform.hcl.HCLElementTypes
 import org.intellij.terraform.hcl.HCLTokenTypes
 import org.intellij.terraform.hcl.Icons
@@ -29,16 +43,35 @@ import org.intellij.terraform.opentofu.OpenTofuFileType
 import java.util.*
 import javax.swing.Icon
 
-object TfCompletionUtil {
-  val Scopes: Set<String> = setOf("data", "var", "self", "path", "count", "terraform", "local", "module") + OpenTofuScopes
-  val GlobalScopes: SortedSet<String> = (setOf("var", "path", "data", "module", "local") + OpenTofuScopes).toSortedSet()
-  val RootBlockKeywords: Set<String> = TypeModel.RootBlocksMap.keys
-  val RootBlockSorted: List<BlockType> = TypeModel.RootBlocks.sortedBy { it.literal }
+internal object TfCompletionUtil {
+  val Scopes: Set<String> = setOf(
+    HCL_DATASOURCE_IDENTIFIER,
+    HCL_VAR_IDENTIFIER,
+    HCL_SELF_IDENTIFIER,
+    HCL_PATH_IDENTIFIER,
+    HCL_COUNT_IDENTIFIER,
+    HCL_TERRAFORM_IDENTIFIER,
+    HCL_LOCAL_IDENTIFIER,
+    HCL_MODULE_IDENTIFIER,
+    HCL_EPHEMERAL_IDENTIFIER
+  ) + OpenTofuScopes
+
+  val GlobalScopes: SortedSet<String> = (setOf(
+    HCL_VAR_IDENTIFIER,
+    HCL_PATH_IDENTIFIER,
+    HCL_DATASOURCE_IDENTIFIER,
+    HCL_MODULE_IDENTIFIER,
+    HCL_LOCAL_IDENTIFIER,
+    HCL_EPHEMERAL_IDENTIFIER
+  ) + OpenTofuScopes).toSortedSet()
+
+  val RootBlockKeywords: Set<String> = TfTypeModel.RootBlocksMap.keys
+  val RootBlockSorted: List<BlockType> = TfTypeModel.RootBlocks.sortedBy { it.literal }
 
   fun createPropertyOrBlockType(value: PropertyOrBlockType, lookupString: String? = null, psiElement: PsiElement? = null): LookupElementBuilder {
     val elementBuilder = when {
-      psiElement == null -> LookupElementBuilder.create(value, lookupString ?: value.name)
-      else -> LookupElementBuilder.create(value, lookupString ?: value.name).withPsiElement(psiElement)
+      psiElement == null -> create(value, lookupString ?: value.name)
+      else -> create(value, lookupString ?: value.name).withPsiElement(psiElement)
     }
     return elementBuilder
       .withRenderer(TfLookupElementRenderer())
@@ -51,7 +84,7 @@ object TfCompletionUtil {
       )
   }
 
-  fun createScope(value: String): LookupElementBuilder = LookupElementBuilder.create(value)
+  fun createScopeLookup(value: String): LookupElementBuilder = LookupElementBuilder.create(value)
     .withInsertHandler(ScopeSelectInsertHandler)
     .withRenderer(object : LookupElementRenderer<LookupElement?>() {
       override fun renderElement(element: LookupElement?, presentation: LookupElementPresentation?) {
@@ -60,13 +93,36 @@ object TfCompletionUtil {
       }
     })
 
-  fun createFunction(function: TfFunction): LookupElementBuilder = LookupElementBuilder.create(function.presentableName)
+  fun createFunction(function: TfFunction, isTerragrunt: Boolean = false): LookupElementBuilder = create(function, function.presentableName)
     .withInsertHandler(if (function.arguments.isEmpty()) ParenthesesInsertHandler.NO_PARAMETERS else ParenthesesInsertHandler.WITH_PARAMETERS)
     .withTailText(function.getArgumentsAsText())
     .withTypeText(function.returnType.presentableText)
-    .withIcon(AllIcons.Nodes.Function)
+    .withIcon(if (isTerragrunt) TerraformIcons.Terragrunt else AllIcons.Nodes.Function)
 
-  fun dumpPsiFileModel(element: PsiElement): () -> String = { DebugUtil.psiToString(element.containingFile, true) }
+  fun buildLookupForProviderBlock(provider: ProviderType, element: PsiElement): LookupElement =
+    createProviderLookupElement(provider, element)
+      .withInsertHandler(BlockSubNameInsertHandler(provider))
+      .withPsiElement(element.project.service<HclFakeElementPsiFactory>().createFakeHclBlock(provider, element.containingFile.originalFile))
+
+  fun buildLookupForRequiredProvider(provider: ProviderType, element: PsiElement): LookupElement =
+    createProviderLookupElement(provider, element)
+      .withInsertHandler { context, item ->
+        val project = context.project
+        val providerProperty = TfElementGenerator(project).createRequiredProviderProperty(provider)
+        val document = context.document
+        document.replaceString(context.startOffset, context.tailOffset, providerProperty.text)
+        PsiDocumentManager.getInstance(project).commitDocument(document)
+
+        val psiFile = context.file
+        val terraformBlock = TfTypeModel.getTerraformBlock(psiFile) ?: return@withInsertHandler
+        CodeStyleManager.getInstance(project).reformatText(psiFile, listOf(terraformBlock.textRange))
+      }
+
+  private fun createProviderLookupElement(provider: ProviderType, element: PsiElement): LookupElementBuilder =
+    create(provider, provider.type)
+      .withTailText(" ${provider.fullName}")
+      .withTypeText(provider.version)
+      .withIcon(getLookupIcon(element))
 
   fun getOriginalObject(parameters: CompletionParameters, obj: HCLObject): HCLObject {
     val originalObject = parameters.originalFile.findElementAt(obj.textRange.startOffset)?.parent
@@ -99,7 +155,7 @@ object TfCompletionUtil {
     return when (block) {
       is ResourceOrDataSourceType -> {
         val providerLocalName = providerLocalNames[block.provider.fullName] ?: return block.type
-        return "${providerLocalName}_${TypeModel.getResourceName(block.type)}"
+        return "${providerLocalName}_${TfTypeModel.getResourceName(block.type)}"
       }
       is ProviderType -> {
         val providerLocalName = providerLocalNames[block.fullName] ?: return block.type
@@ -126,12 +182,9 @@ object TfCompletionUtil {
     }
   }
 
-  internal fun getLookupIcon(element: PsiElement): Icon {
-    return when (element.containingFile.fileType) {
-      is TerraformFileType -> {TerraformIcons.Terraform}
-      is OpenTofuFileType -> {TerraformIcons.Opentofu}
-      else -> Icons.FileTypes.HCL
-    }
+  fun getLookupIcon(element: PsiElement): Icon = when (element.containingFile.fileType) {
+    is TerraformFileType -> TerraformIcons.Terraform
+    is OpenTofuFileType -> TerraformIcons.Opentofu
+    else -> Icons.FileTypes.HCL
   }
-
 }

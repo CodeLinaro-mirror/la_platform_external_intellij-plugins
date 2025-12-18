@@ -43,7 +43,7 @@ public final class YeomanCommandLineUtil {
         indicator.setText(commandLine.getCommandLineString());
         final ProcessOutput output = new ProcessOutput();
         try {
-          ProcessListener listener = new ProcessAdapter() {
+          ProcessListener listener = new ProcessListener() {
             @Override
             public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
               String text = event.getText().trim();
@@ -72,7 +72,7 @@ public final class YeomanCommandLineUtil {
             }, TimeUnit.SECONDS.toMillis(1));
           }
 
-          processHandler.addProcessListener(new ProcessAdapter() {
+          processHandler.addProcessListener(new ProcessListener() {
             @Override
             public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
               if (outputType == ProcessOutputTypes.STDERR) {
@@ -134,7 +134,7 @@ public final class YeomanCommandLineUtil {
     try {
       NodeJsInterpreter interpreter = NodeJsInterpreterManager.getInstance(project).getInterpreterOrThrow();
       NodePackage npmPackage = NpmUtil.resolvePackageRefOrThrow(NodePackageRef.create(NpmUtil.NPM_PACKAGE_NAME), project, interpreter);
-      return NpmUtil.createNpmCommandLine(workingDirectory,
+      return NpmUtil.createNpmCommandLine(workingDirectory.toPath(),
                                           interpreter,
                                           npmPackage,
                                           NpmCommand.EXEC,
@@ -153,7 +153,7 @@ public final class YeomanCommandLineUtil {
     assert interpreter != null;
 
     try {
-      return NpmUtil.createNpmCommandLine(project, workingDirectory, interpreter, NpmCommand.INSTALL, Collections.emptyList());
+      return NpmUtil.createNpmCommandLine(project, workingDirectory.toPath(), interpreter, NpmCommand.INSTALL, Collections.emptyList());
     }
     catch (ExecutionException e) {
       throw new RuntimeException(e.getMessage(), e);

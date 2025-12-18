@@ -12,19 +12,20 @@ import com.intellij.util.containers.ContainerUtil
 import com.intellij.util.containers.MultiMap
 import com.intellij.util.containers.TreeTraversal
 import org.angular2.Angular2DecoratorUtil.getProperty
+import org.angular2.Angular2DecoratorUtil.isForwardRefCall
 import org.angular2.entities.Angular2Entity
 import org.angular2.entities.source.Angular2SourceEntityListProcessor
 import org.jetbrains.annotations.Nls
 
 internal abstract class Angular2SourceEntityListValidator<T : Angular2Entity, E : Enum<*>>
-protected constructor(private val decorator: ES6Decorator,
+protected constructor(protected val decorator: ES6Decorator,
                       private val results: ValidationResults<in E>,
                       entityClass: Class<T>,
                       private val propertyName: String)
   : Angular2SourceEntityListProcessor<T>(entityClass, decorator) {
   private lateinit var myIterator: TreeTraversal.TracingIt<PsiElement>
 
-  fun validate() {
+  open fun validate() {
     val property = getProperty(decorator, propertyName) ?: return
     AstLoadingFilter.forceAllowTreeLoading<RuntimeException>(property.containingFile) {
       val value = property.value
@@ -44,6 +45,9 @@ protected constructor(private val decorator: ES6Decorator,
       }
     }
   }
+
+  protected fun backtrace() =
+    myIterator.backtrace()
 
   private fun locateProblemElement(): PsiElement {
     val file = decorator.containingFile.originalFile

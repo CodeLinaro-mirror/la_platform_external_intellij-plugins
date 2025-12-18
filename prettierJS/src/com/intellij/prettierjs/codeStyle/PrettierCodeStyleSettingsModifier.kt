@@ -3,23 +3,29 @@ package com.intellij.prettierjs.codeStyle
 
 import com.intellij.application.options.codeStyle.properties.AbstractCodeStylePropertyMapper
 import com.intellij.application.options.codeStyle.properties.GeneralCodeStylePropertyMapper
+import com.intellij.ide.DataManager
 import com.intellij.lang.javascript.formatter.JSCodeStyleSettings
 import com.intellij.lang.typescript.formatter.TypeScriptCodeStyleSettings
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.diagnostic.debug
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.options.ex.ConfigurableWrapper
+import com.intellij.openapi.options.ex.Settings
 import com.intellij.openapi.progress.runBlockingCancellable
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.prettierjs.*
 import com.intellij.psi.PsiFile
 import com.intellij.psi.codeStyle.CodeStyleSettings
-import com.intellij.psi.codeStyle.CodeStyleSettingsManager
 import com.intellij.psi.codeStyle.LanguageCodeStyleSettingsProvider
 import com.intellij.psi.codeStyle.modifier.CodeStyleSettingsModifier
 import com.intellij.psi.codeStyle.modifier.CodeStyleStatusBarUIContributor
 import com.intellij.psi.codeStyle.modifier.TransientCodeStyleSettings
+import com.intellij.util.application
+import com.intellij.util.concurrency.annotations.RequiresReadLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.function.Consumer
+import kotlin.time.Duration.Companion.milliseconds
 
 private val LOG: Logger
   get() = logger<PrettierCodeStyleSettingsModifier>()
@@ -29,10 +35,10 @@ private class PrettierCodeStyleSettingsModifier : CodeStyleSettingsModifier {
     val project = psiFile.project
     val file = psiFile.virtualFile
 
+    if (!application.isReadAccessAllowed) return false
     if (project.isDisposed) return false
     if (!PrettierConfiguration.getInstance(project).codeStyleSettingsModifierEnabled) return false
-    if (!PrettierUtil.isFormattingAllowedForFile(project, file)) return false
-    if (!PrettierUtil.checkNodeAndPackage(psiFile, null, PrettierUtil.NOOP_ERROR_HANDLER)) return false
+    if (!isPrettierFormattingAllowedFor(project, file)) return false
 
     return doModifySettings(settings, psiFile)
   }
@@ -41,23 +47,30 @@ private class PrettierCodeStyleSettingsModifier : CodeStyleSettingsModifier {
     return PrettierConfiguration.getInstance(project).codeStyleSettingsModifierEnabled
   }
 
-  override fun getDisablingFunction(project: Project): Consumer<CodeStyleSettings?>? {
-    return Consumer { settings: CodeStyleSettings? ->
+  override fun getDisablingFunction(project: Project): Consumer<CodeStyleSettings?> {
+    return Consumer { _: CodeStyleSettings? ->
       PrettierConfiguration.getInstance(project).state.codeStyleSettingsModifierEnabled = false
-      CodeStyleSettingsManager.getInstance(project).notifyCodeStyleSettingsChanged()
+      DataManager.getInstance().dataContextFromFocusAsync.then { dataContext ->
+        val settings = Settings.KEY.getData(dataContext) ?: return@then
+        val configurable = settings.getConfigurableWithInitializedUiComponent(CONFIGURABLE_ID, false) ?: return@then
+        val unwrapped = (configurable as? ConfigurableWrapper)?.rawConfigurable ?: configurable
+        val prettierConfigurable = unwrapped as? PrettierConfigurable ?: return@then
+        prettierConfigurable.uncheckCodeStyleModifierCheckBox()
+      }
     }
   }
 
   override fun getName(): String = PrettierBundle.message("prettier.code.style.display.name")
 
-  override fun getStatusBarUiContributor(transientSettings: TransientCodeStyleSettings): CodeStyleStatusBarUIContributor? {
+  override fun getStatusBarUiContributor(transientSettings: TransientCodeStyleSettings): CodeStyleStatusBarUIContributor {
     return PrettierCodeStyleStatusBarUIContributor()
   }
 
+  @RequiresReadLock
   private fun doModifySettings(settings: TransientCodeStyleSettings, psiFile: PsiFile): Boolean {
     val prettierConfig = runBlockingCancellable {
-      resolveConfigForFile(psiFile)
-    }?.config ?: return false
+      resolveConfigForFileWithTimeout(psiFile)
+    } ?: return false
 
     val changedBasic = applyBasicPrettierMappings(settings, prettierConfig)
 
@@ -77,6 +90,12 @@ private class PrettierCodeStyleSettingsModifier : CodeStyleSettingsModifier {
       LOG.debug { "No changes for ${psiFile.name}" }
       return false
     }
+  }
+
+  private suspend fun resolveConfigForFileWithTimeout(psiFile: PsiFile): PrettierConfig? {
+    return withTimeoutOrNull(500.milliseconds) {
+      resolveConfigForFile(psiFile)
+    }?.config
   }
 
   private fun getAdvancedCodeStyleConfigurators(): List<PrettierCodeStyleConfigurator> {
