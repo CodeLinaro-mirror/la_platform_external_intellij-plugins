@@ -12,9 +12,11 @@ interface FormatResponse {
     unsupported?: boolean;
     error?: string;
     formatted?: string;
+    cursorOffset?: number;
 }
 
 interface FormatArguments {
+    cursorOffset?: number;
     start?: number;
     end?: number;
     path: string;
@@ -165,6 +167,18 @@ async function performFormat(
     if (args.flushConfigCache) {
       await api.clearConfigCache();
     }
+
+    if (api.formatWithCursor != null) {
+      config.cursorOffset = args.cursorOffset || -1;
+      try {
+        return await api.formatWithCursor(args.content, config);
+      }
+      catch (e) {
+        // Fallback to simple format if formatWithCursor throws an error
+        return { formatted: await api.format(args.content, config) };
+      }
+    }
+
     return { formatted: await api.format(args.content, config) };
 }
 

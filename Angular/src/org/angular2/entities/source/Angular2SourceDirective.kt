@@ -19,20 +19,23 @@ import com.intellij.model.Pointer
 import com.intellij.openapi.util.Ref
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.CachedValueProvider.Result
-import com.intellij.psi.util.CachedValuesManager
 import com.intellij.util.AstLoadingFilter
+import com.intellij.util.SmartList
 import com.intellij.util.applyIf
 import com.intellij.util.asSafely
-import com.intellij.webSymbols.WebSymbolQualifiedKind
+import com.intellij.polySymbols.PolySymbolQualifiedKind
 import org.angular2.Angular2DecoratorUtil
+import org.angular2.Angular2DecoratorUtil.COMPONENT_DEC
+import org.angular2.Angular2DecoratorUtil.DIRECTIVE_DEC
+import org.angular2.Angular2DecoratorUtil.HOST_ATTRIBUTE_TOKEN_CLASS
 import org.angular2.Angular2DecoratorUtil.HOST_DIRECTIVES_PROP
 import org.angular2.Angular2DecoratorUtil.INJECT_FUN
 import org.angular2.Angular2DecoratorUtil.INPUT_DEC
-import org.angular2.Angular2DecoratorUtil.INPUT_FUN
-import org.angular2.Angular2DecoratorUtil.MODEL_FUN
+import org.angular2.signals.Angular2SignalUtils.INPUT_FUN
+import org.angular2.signals.Angular2SignalUtils.MODEL_FUN
 import org.angular2.Angular2DecoratorUtil.OUTPUT_DEC
-import org.angular2.Angular2DecoratorUtil.OUTPUT_FROM_OBSERVABLE_FUN
-import org.angular2.Angular2DecoratorUtil.OUTPUT_FUN
+import org.angular2.signals.Angular2SignalUtils.OUTPUT_FROM_OBSERVABLE_FUN
+import org.angular2.signals.Angular2SignalUtils.OUTPUT_FUN
 import org.angular2.codeInsight.controlflow.Angular2ControlFlowBuilder
 import org.angular2.codeInsight.refs.Angular2ReferenceExpressionResolver
 import org.angular2.entities.*
@@ -100,10 +103,34 @@ open class Angular2SourceDirective(decorator: ES6Decorator, implicitElement: JSI
   }
 
   override val directHostDirectivesSet: Angular2ResolvedSymbolsSet<Angular2HostDirective>
-    get() = decorator.let { dec ->
-      CachedValuesManager.getCachedValue(dec) {
-        HostDirectivesCollector(dec).collect(Angular2DecoratorUtil.getProperty(dec, HOST_DIRECTIVES_PROP))
+    get() = getCachedValue {
+      val result = mutableSetOf<Angular2HostDirective>()
+      val dependencies = mutableListOf<Any>()
+      var isFullyResolved = true
+
+      dependencies.addAll(classModificationDependencies)
+
+      JSClassUtils.processClassesInHierarchy(typeScriptClass, false) { aClass, _, _ ->
+        if (aClass is TypeScriptClass && Angular2EntitiesProvider.isDeclaredClass(aClass)) {
+          getIvyEntity(aClass, true)
+            .asSafely<Angular2Directive>()?.hostDirectives
+            ?.let { result.addAll(it) }
+          return@processClassesInHierarchy false
+        } else {
+          val decorator = Angular2DecoratorUtil.findDecorator(aClass, COMPONENT_DEC, DIRECTIVE_DEC)
+          if (decorator != null) {
+            HostDirectivesCollector(decorator)
+              .collect(Angular2DecoratorUtil.getProperty(decorator, HOST_DIRECTIVES_PROP))
+              .let {
+                result.addAll(it.value.symbols)
+                dependencies.addAll(it.dependencyItems)
+                isFullyResolved = isFullyResolved && it.value.isFullyResolved
+              }
+          }
+          return@processClassesInHierarchy decorator != null
+        }
       }
+      Angular2ResolvedSymbolsSet.createResult(result, isFullyResolved, dependencies)
     }
 
   override val directExportAs: Map<String, Angular2DirectiveExportAs>
@@ -179,12 +206,36 @@ open class Angular2SourceDirective(decorator: ES6Decorator, implicitElement: JSI
   private fun getAttributesNoCache(): Collection<Angular2DirectiveAttribute> {
     JSTypeEvaluationLocationProvider.assertLocationIsSet()
     val constructors = typeScriptClass.constructors
-    return if (constructors.size == 1)
-      processCtorParameters(constructors[0])
+    val result = SmartList<Angular2DirectiveAttribute>()
+    if (constructors.size == 1)
+      result.addAll(processCtorParameters(constructors[0]))
     else
       constructors.firstOrNull { it.isOverloadImplementation }
         ?.let { processCtorParameters(it) }
-      ?: emptyList()
+        ?.let { result.addAll(it) }
+
+    Angular2TypeUtils
+      .buildTypeFromClass(typeScriptClass)
+      .properties
+      .forEach { prop ->
+        for (field in getPropertySources(prop.memberSource.singleElement)) {
+          field.asSafely<TypeScriptField>()
+            ?.initializerOrStub
+            ?.asSafely<JSCallExpression>()
+            ?.takeIf { getFunctionNameFromIndex(it) == INJECT_FUN }
+            ?.stubSafeCallArguments
+            ?.firstOrNull()
+            ?.asSafely<JSCallExpression>()
+            ?.takeIf { it.isNewExpression && getFunctionNameFromIndex(it) == HOST_ATTRIBUTE_TOKEN_CLASS }
+            ?.stubSafeCallArguments
+            ?.firstOrNull()
+            ?.asSafely<JSLiteralExpression>()
+            ?.takeIf { !it.stubSafeStringValue.isNullOrBlank() }
+            ?.let { Angular2SourceDirectiveAttribute.create(field, it) }
+            ?.let { result.add(it) }
+        }
+      }
+    return result.distinctBy { it.name }
   }
 
   private fun readPropertyMappings(source: String): MutableMap<String, Angular2PropertyInfo> =
@@ -198,7 +249,7 @@ open class Angular2SourceDirective(decorator: ES6Decorator, implicitElement: JSI
       mappings: MutableMap<String, Angular2PropertyInfo>?,
       decorator: String?,
       functionNames: List<String>,
-      qualifiedKind: WebSymbolQualifiedKind,
+      qualifiedKind: PolySymbolQualifiedKind,
       result: MutableMap<String, Angular2DirectiveProperty>,
     ) {
       val info: Angular2PropertyInfo? =
@@ -216,24 +267,20 @@ open class Angular2SourceDirective(decorator: ES6Decorator, implicitElement: JSI
       }
     }
 
-    private fun processCtorParameters(ctor: JSFunction): Collection<Angular2DirectiveAttribute> {
-      return ctor.parameterVariables
+    private fun processCtorParameters(ctor: JSFunction): Collection<Angular2DirectiveAttribute> =
+      ctor.parameterVariables
         .flatMap { param ->
           param.attributeList
             ?.decorators
-            ?.asSequence()
-            ?.filter { Angular2DecoratorUtil.ATTRIBUTE_DEC == it.decoratorName }
-            ?.mapNotNull { getStringParamValue(it)?.takeIf { value -> !value.isBlank() } }
-            ?.map { Angular2SourceDirectiveAttribute(param, it) }
-          ?: emptySequence()
+            ?.mapNotNull {
+              it.takeIf { Angular2DecoratorUtil.ATTRIBUTE_DEC == it.decoratorName }
+                ?.let { getDecoratorParamValue(it) }
+                ?.asSafely<JSLiteralExpression>()
+                ?.takeIf { !it.stubSafeStringValue.isNullOrBlank() }
+                ?.let { Angular2SourceDirectiveAttribute.create(param, it) }
+            }
+          ?: emptyList()
         }
-        .distinctBy { it.name }
-    }
-
-    private fun getStringParamValue(decorator: ES6Decorator?): String? =
-      getDecoratorParamValue(decorator)
-        ?.asSafely<JSLiteralExpression>()
-        ?.stubSafeStringValue
 
     private fun getDecoratorParamValue(decorator: ES6Decorator?): PsiElement? =
       decorator

@@ -17,15 +17,13 @@ import kotlinx.coroutines.withContext
 import org.angular2.Angular2InjectionUtils
 import org.angular2.entities.Angular2EntitiesProvider
 import org.angular2.lang.Angular2LangUtil
-import org.angular2.lang.html.Angular2HtmlDialect
 
 private class Angular2VisualizeGeneratedTcbAction : AnAction() {
   override fun getActionUpdateThread(): ActionUpdateThread =
     ActionUpdateThread.BGT
 
   override fun update(e: AnActionEvent) {
-    e.presentation.isVisible = false
-    e.presentation.isEnabled = false
+    e.presentation.isEnabledAndVisible = false
     if (!ApplicationManager.getApplication().isInternal) return
     val file = e.getData(CommonDataKeys.PSI_FILE)
     if (file != null
@@ -34,23 +32,22 @@ private class Angular2VisualizeGeneratedTcbAction : AnAction() {
         || Angular2LangUtil.isAngular2HtmlFileType(it)
         || Angular2LangUtil.isAngular2SvgFileType(it)
       } && Angular2LangUtil.isAngular2Context(file)) {
-      val element = Angular2InjectionUtils.getElementAtCaretFromContext(e.dataContext)
-      if (element?.containingFile?.language is Angular2HtmlDialect) {
-        e.presentation.isVisible = true
-        e.presentation.isEnabled = true
-      }
+      e.presentation.isEnabledAndVisible = true
     }
   }
 
   override fun actionPerformed(e: AnActionEvent) {
     val element = Angular2InjectionUtils.getElementAtCaretFromContext(e.dataContext) ?: return
-    val component = Angular2EntitiesProvider.findTemplateComponent(element) ?: return
 
     // Ensure that we will recreate TCB
     element.manager.dropPsiCaches()
+    @Suppress("HardCodedStringLiteral")
     runWithModalProgressBlocking(element.project, "Building TCBs") {
       val transpiledTemplate =
-        readAction { Angular2TranspiledDirectiveFileBuilder.getTranspiledDirectiveFile(component.sourceElement.containingFile ?: return@readAction null)}
+        readAction {
+          Angular2TranspiledDirectiveFileBuilder.getTranspiledDirectiveAndTopLevelSourceFile(
+            element.containingFile ?: return@readAction null)?.first
+        }
         ?: return@runWithModalProgressBlocking
 
 

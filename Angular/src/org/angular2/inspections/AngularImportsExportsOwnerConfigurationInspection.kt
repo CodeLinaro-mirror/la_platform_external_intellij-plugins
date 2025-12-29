@@ -4,19 +4,23 @@ package org.angular2.inspections
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.ProblemHighlightType
 import com.intellij.codeInspection.ProblemsHolder
-import com.intellij.lang.javascript.psi.JSElementVisitor
-import com.intellij.lang.javascript.psi.JSRecursiveWalkingElementVisitor
-import com.intellij.lang.javascript.psi.JSReferenceExpression
+import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.lang.javascript.evaluation.JSTypeEvaluationLocationProvider
+import com.intellij.lang.javascript.psi.*
 import com.intellij.lang.javascript.psi.ecma6.ES6Decorator
 import com.intellij.lang.javascript.psi.ecmal4.JSClass
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
+import com.intellij.psi.PsiFile
 import com.intellij.psi.XmlRecursiveElementWalkingVisitor
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiModificationTracker
+import com.intellij.psi.util.parents
 import com.intellij.psi.xml.XmlAttribute
 import com.intellij.psi.xml.XmlTag
+import com.intellij.psi.xml.XmlText
+import com.intellij.util.AstLoadingFilter
 import com.intellij.util.SmartList
 import com.intellij.util.asSafely
 import com.intellij.util.containers.Stack
@@ -26,7 +30,7 @@ import org.angular2.Angular2DecoratorUtil.EXPORTS_PROP
 import org.angular2.Angular2DecoratorUtil.IMPORTS_PROP
 import org.angular2.Angular2DecoratorUtil.MODULE_DEC
 import org.angular2.Angular2DecoratorUtil.isAngularEntityDecorator
-import org.angular2.Angular2InjectionUtils
+import org.angular2.Angular2DecoratorUtil.isForwardRefCall
 import org.angular2.codeInsight.Angular2DeclarationsScope
 import org.angular2.codeInsight.Angular2HighlightingUtils.htmlClassName
 import org.angular2.codeInsight.Angular2HighlightingUtils.htmlLabel
@@ -37,7 +41,9 @@ import org.angular2.inspections.Angular2SourceEntityListValidator.ValidationResu
 import org.angular2.inspections.quickfixes.ConvertToStandaloneNonStandaloneQuickFix
 import org.angular2.inspections.quickfixes.MoveDeclarationOfStandaloneToImportsQuickFix
 import org.angular2.inspections.quickfixes.RemoveEntityImportQuickFix
+import org.angular2.inspections.quickfixes.WrapWithForwardRefQuickFix
 import org.angular2.lang.Angular2Bundle
+import org.angular2.lang.expr.Angular2ExprDialect
 import org.angular2.lang.expr.psi.Angular2EmbeddedExpression
 import org.angular2.lang.expr.psi.Angular2PipeReferenceExpression
 import org.angular2.lang.expr.psi.Angular2TemplateBindings
@@ -93,10 +99,19 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
   ) : Angular2SourceEntityListValidator<Angular2Entity, ProblemType>(
     decorator, results, Angular2Entity::class.java, IMPORTS_PROP) {
 
-    private val usedEntities = collectUsedDeclarations(component)
+    private val templateFile = component.templateFile
+    private val usedEntities = templateFile?.let { collectUsedDeclarations(component, it) }
+                               ?: emptySet()
+
+    override fun validate() {
+      if (templateFile == null) return
+      super.validate()
+    }
 
     override fun processAcceptableEntity(entity: Angular2Entity) {
       if (entity is Angular2Declaration && entity.isStandalone && !usedEntities.contains(entity)) {
+        // If we are going through an array literal, we can't be sure that we've correctly processed all variants.
+        if (backtrace().any { it is JSArrayLiteralExpression && it.parents(false).none { p -> p == decorator } }) return
         registerProblem(ProblemType.UNUSED_IMPORT,
                         Angular2Bundle.htmlMessage("angular.inspection.unused-component-import.declaration.message", entity.htmlLabel),
                         ProblemHighlightType.LIKE_UNUSED_SYMBOL,
@@ -113,15 +128,15 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
     }
   }
 
-  private abstract class ImportExportValidator<T : Angular2Entity> protected constructor(
+  private abstract class ImportExportValidator<T : Angular2Entity>(
     decorator: ES6Decorator,
     results: ValidationResults<ProblemType>,
     entityClass: Class<T>,
     propertyName: String,
-    protected val importsOwner: Angular2ImportsOwner,
+    val importsOwner: Angular2ImportsOwner,
   ) : Angular2SourceEntityListValidator<T, ProblemType>(decorator, results, entityClass, propertyName) {
 
-    protected fun checkCyclicDependencies(owner: Angular2ImportsOwner) {
+    fun checkCyclicDependencies(owner: Angular2ImportsOwner) {
       val cycleTrack = Stack<Angular2ImportsOwner>()
       val processedContainers = HashSet<Angular2ImportsOwner>()
       val dfsStack = Stack<MutableList<Angular2ImportsOwner>>()
@@ -138,20 +153,31 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
           val toProcess = curNode.removeAt(curNode.size - 1)
           if (toProcess === this.importsOwner) {
             cycleTrack.push(this.importsOwner)
+            val quickFixes =
+              if (this.importsOwner is Angular2Component)
+                arrayOf(WrapWithForwardRefQuickFix())
+              else
+                emptyArray()
+
             registerProblem(ProblemType.RECURSIVE_IMPORT_EXPORT, Angular2Bundle.htmlMessage(
               "angular.inspection.cyclic-module-dependency.message.cycle",
               cycleTrack.joinToString(
                 " " + Angular2Bundle.message(
                   "angular.inspection.cyclic-module-dependency.message.separator") + " ") { it.htmlClassName }
-            ))
+            ), *quickFixes)
             return
           }
           if (processedContainers.add(toProcess)) {
             cycleTrack.push(toProcess)
             val dependencies = ArrayList<Angular2ImportsOwner>()
-            toProcess.asSafely<Angular2Module>()
-              ?.exports?.filterIsInstance<Angular2ImportsOwner>()?.forEach { dependencies.add(it) }
-            toProcess.imports.filterIsInstance<Angular2ImportsOwner>().forEach { dependencies.add(it) }
+            toProcess.asSafely<Angular2Module>()?.exports?.forEach {
+              if (it is Angular2ImportsOwner) dependencies.add(it)
+            }
+            val forwardRefImports = toProcess.forwardRefImports
+            toProcess.imports.forEach {
+              if (it is Angular2ImportsOwner && !forwardRefImports.contains(it))
+                dependencies.add(it)
+            }
             dfsStack.push(dependencies)
           }
         }
@@ -176,8 +202,8 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
         registerProblem(ProblemType.RECURSIVE_IMPORT_EXPORT,
                         Angular2Bundle.htmlMessage("angular.inspection.cyclic-module-dependency.message.self-import", entity.htmlLabel))
       }
-      else if (entity is Angular2Module || (entity is Angular2Component && entity.isStandalone)) {
-        checkCyclicDependencies(entity as Angular2ImportsOwner)
+      else if (entity is Angular2Module || (entity is Angular2Component && entity.isStandalone && !hasForwardRefCall())) {
+        checkCyclicDependencies(entity)
       }
       else if (!Angular2EntityUtils.isImportableEntity(entity)) {
         registerProblem(
@@ -188,6 +214,9 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
         )
       }
     }
+
+    private fun hasForwardRefCall(): Boolean =
+      backtrace().any { isForwardRefCall(it) }
   }
 
   private class ExportsValidator(
@@ -243,7 +272,9 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
       return if (isAngularEntityDecorator(decorator, MODULE_DEC, COMPONENT_DEC))
         CachedValuesManager.getCachedValue(decorator) {
           CachedValueProvider.Result.create(
-            validate(decorator),
+            JSTypeEvaluationLocationProvider.withTypeEvaluationLocation(decorator) {
+              validate(decorator)
+            },
             PsiModificationTracker.MODIFICATION_COUNT)
         }
       else
@@ -266,14 +297,13 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
       return results
     }
 
-    private fun collectUsedDeclarations(component: Angular2Component): Set<Angular2Declaration> {
+    private fun collectUsedDeclarations(component: Angular2Component, templateFile: PsiFile): Set<Angular2Declaration> {
       val result = mutableSetOf<Angular2Declaration>()
       val scope = Angular2DeclarationsScope(component)
       val pipesByName = Angular2EntitiesProvider.getAllPipes(component.sourceElement.project)
         .mapValues { it.value.filter { pipe -> scope.contains(pipe) } }
 
       val expressionVisitor = object : JSRecursiveWalkingElementVisitor() {
-
         override fun visitJSReferenceExpression(node: JSReferenceExpression) {
           if (node is Angular2PipeReferenceExpression) {
             pipesByName[node.referenceName]?.let { result.addAll(it) }
@@ -282,7 +312,7 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
         }
       }
 
-      component.templateFile?.acceptChildren(object : XmlRecursiveElementWalkingVisitor() {
+      val xmlVisitor = object : XmlRecursiveElementWalkingVisitor() {
         override fun visitXmlTag(tag: XmlTag) {
           Angular2ApplicableDirectivesProvider(tag, scope = scope).matched.forEach(result::add)
           super.visitXmlTag(tag)
@@ -290,8 +320,7 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
 
         override fun visitXmlAttribute(attribute: XmlAttribute) {
           if (attribute !is Angular2HtmlBoundAttribute) {
-            Angular2InjectionUtils.findInjectedAngularExpression(attribute, Angular2EmbeddedExpression::class.java)
-              ?.accept(expressionVisitor)
+            visitInjectedExpressions(attribute)
           }
           if (attribute.name.startsWith("*")) {
             Angular2TemplateBindings.get(attribute).let {
@@ -301,15 +330,37 @@ abstract class AngularImportsExportsOwnerConfigurationInspection protected const
           super.visitXmlAttribute(attribute)
         }
 
+        override fun visitXmlText(text: XmlText) {
+          visitInjectedExpressions(text)
+          super.visitXmlText(text)
+        }
+
         override fun visitElement(element: PsiElement) {
           if (element is Angular2EmbeddedExpression) {
             element.acceptChildren(expressionVisitor)
+          }
+          else if (element is JSLiteralExpression && element.language !is Angular2ExprDialect) {
+            // Pug support
+            visitInjectedExpressions(element)
           }
           else {
             super.visitElement(element)
           }
         }
-      })
+
+        private fun visitInjectedExpressions(element: PsiElement) {
+          InjectedLanguageManager.getInstance(element.project)
+            .enumerate(element) { file, _ ->
+              if (file is JSFile) {
+                file.accept(expressionVisitor)
+              }
+            }
+        }
+
+      }
+      AstLoadingFilter.forceAllowTreeLoading<Throwable>(templateFile) {
+        templateFile.accept(xmlVisitor)
+      }
       return result
     }
   }

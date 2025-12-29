@@ -3,7 +3,6 @@ package com.intellij.prettierjs;
 
 import com.intellij.codeInsight.actions.FileTreeIterator;
 import com.intellij.codeInsight.actions.VcsFacade;
-import com.intellij.codeStyle.AbstractConvertLineSeparatorsAction;
 import com.intellij.javascript.nodejs.util.NodePackage;
 import com.intellij.lang.javascript.service.JSLanguageServiceUtil;
 import com.intellij.lang.javascript.service.protocol.LocalFilePath;
@@ -19,6 +18,7 @@ import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.editor.ex.util.EditorScrollingPositionKeeper;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.fileEditor.FileEditorManager;
 import com.intellij.openapi.progress.ProgressIndicator;
 import com.intellij.openapi.progress.ProgressManager;
 import com.intellij.openapi.project.DumbAware;
@@ -29,16 +29,15 @@ import com.intellij.openapi.util.ThrowableComputable;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.ReadonlyStatusHandler;
 import com.intellij.openapi.vfs.VirtualFile;
+import com.intellij.prettierjs.formatting.PrettierFormattingApplier;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiDocumentManager;
 import com.intellij.psi.PsiFile;
 import com.intellij.psi.PsiManager;
 import com.intellij.psi.util.PsiUtilCore;
 import com.intellij.util.ArrayUtil;
-import com.intellij.util.LineSeparator;
 import com.intellij.util.NullableFunction;
 import com.intellij.util.SmartList;
-import com.intellij.util.containers.ContainerUtil;
 import org.jetbrains.annotations.Nls;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -46,18 +45,13 @@ import org.jetbrains.annotations.Nullable;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
+import static com.intellij.prettierjs.PrettierConfigUtilKt.ensureConfigsSaved;
+
 public final class ReformatWithPrettierAction extends AnAction implements DumbAware {
   private static final @NotNull Logger LOG = Logger.getInstance(ReformatWithPrettierAction.class);
   private static final long EDT_TIMEOUT_MS = 2000;
 
-  private final PrettierUtil.ErrorHandler myErrorHandler;
-
-  public ReformatWithPrettierAction(@NotNull PrettierUtil.ErrorHandler errorHandler) {
-    myErrorHandler = errorHandler;
-  }
-
   public ReformatWithPrettierAction() {
-    this(PrettierUtil.ErrorHandler.DEFAULT);
   }
 
   @Override
@@ -94,34 +88,23 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
     }
     Editor editor = e.getData(CommonDataKeys.EDITOR);
     if (editor != null) {
-      processFileInEditor(project, editor, myErrorHandler, null);
+      processFileInEditor(project, editor, null);
     }
     else {
       VirtualFile[] virtualFiles = e.getData(CommonDataKeys.VIRTUAL_FILE_ARRAY);
       if (!ArrayUtil.isEmpty(virtualFiles)) {
-        processVirtualFiles(project, Arrays.asList(virtualFiles), myErrorHandler);
+        processVirtualFiles(project, Arrays.asList(virtualFiles));
       }
     }
   }
 
-  public static boolean isAvailable(@NotNull Project project, @NotNull Editor editor, @NotNull PrettierUtil.ErrorHandler errorHandler) {
-    PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(editor.getDocument());
-    if (file == null) {
-      return false;
-    }
-    return PrettierUtil.checkNodeAndPackage(file, editor, errorHandler);
-  }
-
   public static void processFileInEditor(@NotNull Project project,
                                          @NotNull Editor editor,
-                                         @NotNull PrettierUtil.ErrorHandler errorHandler,
                                          @Nullable TextRange targetRange) {
-    if (!isAvailable(project, editor, errorHandler)) return;
     PsiFile file = PsiDocumentManager.getInstance(project).getPsiFile(editor.getDocument());
     if (file == null) {
       return;
     }
-    if (!PrettierUtil.checkNodeAndPackage(file, editor, errorHandler)) return;
 
     VirtualFile vFile = file.getVirtualFile();
     if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(Collections.singletonList(vFile))
@@ -136,7 +119,7 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
                               : null;
 
     ensureConfigsSaved(Collections.singletonList(vFile), project);
-    ThrowableComputable<PrettierLanguageService.FormatResult, RuntimeException> computable = () -> performRequestForFile(file, range);
+    ThrowableComputable<PrettierLanguageService.FormatResult, RuntimeException> computable = () -> performRequestForFile(file, range, null);
     PrettierLanguageService.FormatResult result = ProgressManager
       .getInstance()
       .runProcessWithProgressSynchronously(computable, PrettierBundle.message("progress.title"), true, project);
@@ -144,17 +127,11 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
     if (result == null) {
       return;
     }
-    if (!StringUtil.isEmpty(result.error)) {
-      errorHandler.showErrorWithDetails(project, editor,
-                                        PrettierBundle.message("error.while.reformatting.message"), result.error);
-    }
-    else if (result.unsupported) {
-      errorHandler.showError(project, editor, PrettierBundle.message("not.supported.file", file.getName()), null);
-    }
-    else if (result.ignored) {
+
+    if (result.ignored) {
       PrettierUtil.showHintLater(editor, PrettierBundle.message("file.was.ignored.hint", file.getName()), false, null);
     }
-    else {
+    else if (result.result != null) {
       Document document = editor.getDocument();
       CharSequence textBefore = document.getImmutableCharSequence();
       String newContent = result.result;
@@ -162,16 +139,13 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
        * This checks only the first line break, but given that we don't handle mixed line separators,
        * this is enough to detect if separators were changed by the external process
        */
-      LineSeparator newLineSeparator = StringUtil.detectSeparators(newContent);
-      String newDocumentContent = StringUtil.convertLineSeparators(newContent);
-
       Ref<Boolean> lineSeparatorUpdated = new Ref<>(Boolean.FALSE);
+      var strategy = PrettierFormattingApplier.Companion.from(document, file, newContent);
+
       EditorScrollingPositionKeeper.perform(editor, true, () -> {
         runWriteCommandAction(project, () -> {
-          if (!StringUtil.equals(textBefore, newContent)) {
-            document.setText(newDocumentContent);
-          }
-          lineSeparatorUpdated.set(setDetectedLineSeparator(project, vFile, newLineSeparator));
+          var isLineSeparatorChanged = strategy.apply(project, file);
+          lineSeparatorUpdated.set(isLineSeparatorChanged);
         });
       });
 
@@ -185,15 +159,11 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
 
     Project project = file.getProject();
 
-    if (!PrettierUtil.checkNodeAndPackage(file, null, PrettierUtil.NOOP_ERROR_HANDLER)) {
-      return range;
-    }
-
     VirtualFile vFile = file.getVirtualFile();
     ensureConfigsSaved(Collections.singletonList(vFile), project);
-    PrettierLanguageService.FormatResult result = performRequestForFile(file, range);
+    PrettierLanguageService.FormatResult result = performRequestForFile(file, range, null);
     if (result != null) {
-      int delta = applyFormatResult(project, vFile, result);
+      int delta = applyFormatResult(project, file, result);
       if (delta < 0 && range.getLength() < Math.abs(delta)) {
         return TextRange.from(range.getStartOffset(), 0);
       }
@@ -202,41 +172,29 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
     return range;
   }
 
-  static void ensureConfigsSaved(@NotNull List<VirtualFile> virtualFiles, @NotNull Project project) {
-    FileDocumentManager documentManager = FileDocumentManager.getInstance();
-    for (VirtualFile config : PrettierUtil.lookupPossibleConfigFiles(virtualFiles, project)) {
-      Document document = documentManager.getCachedDocument(config);
-      if (document != null && documentManager.isDocumentUnsaved(document)) {
-        documentManager.saveDocument(document);
-      }
-    }
-  }
-
   public static void processVirtualFiles(@NotNull Project project,
-                                         @NotNull List<VirtualFile> virtualFiles,
-                                         @NotNull PrettierUtil.ErrorHandler errorHandler) {
+                                         @NotNull List<VirtualFile> virtualFiles) {
     ReadonlyStatusHandler.OperationStatus readonlyStatus = ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(virtualFiles);
     if (readonlyStatus.hasReadonlyFiles()) {
       return;
     }
     ensureConfigsSaved(virtualFiles, project);
     PsiManager psiManager = PsiManager.getInstance(project);
-    if (virtualFiles.size() == 1 && virtualFiles.get(0).isDirectory()) {
-      PsiDirectory psiDirectory = psiManager.findDirectory(virtualFiles.get(0));
+    if (virtualFiles.size() == 1 && virtualFiles.getFirst().isDirectory()) {
+      PsiDirectory psiDirectory = psiManager.findDirectory(virtualFiles.getFirst());
       if (psiDirectory == null) {
         return;
       }
-      processFileIterator(project, new FileTreeIterator(psiDirectory), false, errorHandler);
+      processFileIterator(project, new FileTreeIterator(psiDirectory), false);
     }
     else {
-      processFileIterator(project, new FileTreeIterator(PsiUtilCore.toPsiFiles(psiManager, virtualFiles)), true, errorHandler);
+      processFileIterator(project, new FileTreeIterator(PsiUtilCore.toPsiFiles(psiManager, virtualFiles)), true);
     }
   }
 
   private static void processFileIterator(@NotNull Project project,
                                           final @NotNull FileTreeIterator fileIterator,
-                                          boolean reportSkippedFiles,
-                                          @NotNull PrettierUtil.ErrorHandler errorHandler) {
+                                          boolean reportSkippedFiles) {
     Map<PsiFile, PrettierLanguageService.FormatResult> results = executeUnderProgress(project, indicator -> {
       Map<PsiFile, PrettierLanguageService.FormatResult> reformattedResults = new HashMap<>();
 
@@ -249,11 +207,8 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
 
       for (PsiFile currentFile : files) {
         indicator.setText(PrettierBundle.message("processing.0.progress", currentFile.getName()));
-        if (!PrettierUtil.checkNodeAndPackage(currentFile, null, errorHandler)) {
-          return Collections.emptyMap();
-        }
 
-        PrettierLanguageService.FormatResult result = performRequestForFile(currentFile, null);
+        PrettierLanguageService.FormatResult result = performRequestForFile(currentFile, null, null);
         // timed out. show notification?
         if (result == null) {
           continue;
@@ -280,46 +235,47 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
         if (virtualFile == null) {
           continue;
         }
-        PrettierLanguageService.FormatResult result = entry.getValue();
-        applyFormatResult(project, virtualFile, result);
+        applyFormatResult(project, entry.getKey(), entry.getValue());
       }
     });
-    List<String> errors = ContainerUtil.mapNotNull(results.entrySet(), t -> t.getValue().error);
-    if (!errors.isEmpty()) {
-      errorHandler.showErrorWithDetails(project, null,
-                                        PrettierBundle.message("failed.to.reformat.0.files", errors.size()),
-                                        StringUtil.join(errors, "\n"));
-    }
+  }
+
+  static @Nullable PrettierLanguageService.FormatResult processFileAsFormattingTask(@NotNull PsiFile psiFile, @NotNull String text, @NotNull TextRange range) {
+    ProgressManager.checkCanceled();
+
+    VirtualFile vFile = psiFile.getVirtualFile();
+    if (vFile == null) return null;
+
+    Project project = psiFile.getProject();
+
+    ApplicationManager.getApplication().invokeAndWait(() -> {
+      ensureConfigsSaved(Collections.singletonList(vFile), project);
+    });
+
+    return performRequestForFile(psiFile, range, text);
   }
 
   /**
    * @param result (new text length) - (old text length)
    */
   static int applyFormatResult(@NotNull Project project,
-                               @NotNull VirtualFile virtualFile,
+                               @NotNull PsiFile file,
                                @NotNull PrettierLanguageService.FormatResult result) {
-    Document document = FileDocumentManager.getInstance().getDocument(virtualFile);
-    int delta = 0;
-    if (document != null && StringUtil.isEmpty(result.error) && !result.ignored && !result.unsupported) {
-      CharSequence textBefore = document.getCharsSequence();
-      LineSeparator newlineSeparator = StringUtil.detectSeparators(result.result);
-      String newContent = StringUtil.convertLineSeparators(result.result);
-      if (!StringUtil.equals(textBefore, newContent)) {
-        int lengthBefore = textBefore.length();
-        document.setText(newContent);
-        delta = newContent.length() - lengthBefore;
-      }
-      setDetectedLineSeparator(project, virtualFile, newlineSeparator);
+    Document document = FileDocumentManager.getInstance().getDocument(file.getVirtualFile());
+    if (document != null && StringUtil.isEmpty(result.error) && !result.ignored && !result.unsupported && (result.result != null)) {
+      var strategy = PrettierFormattingApplier.Companion.from(document, file, result.result);
+      var diff = result.result.length() - document.getTextLength();
+      strategy.apply(project, file);
+      return diff;
     }
-    return delta;
+    return 0;
   }
 
-  static @Nullable PrettierLanguageService.FormatResult performRequestForFile(@NotNull PsiFile currentFile, @Nullable TextRange range) {
-    boolean edt = ApplicationManager.getApplication().isDispatchThread();
-    if (!edt && ApplicationManager.getApplication().isReadAccessAllowed()) {
-      LOG.error("JSLanguageServiceUtil.awaitFuture() under read action may cause deadlock");
-    }
-
+  static @NotNull CompletableFuture<PrettierLanguageService.FormatResult> performRequestForFileAsync(
+    @NotNull PsiFile currentFile,
+    @Nullable TextRange range,
+    @Nullable String forcedInitialText
+  ) {
     Project project = currentFile.getProject();
     Ref<String> text = Ref.create();
     Ref<String> filePath = Ref.create();
@@ -332,11 +288,16 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
       VirtualFile currentVFile = currentFile.getVirtualFile();
       filePath.set(LocalFilePath.asLocalFilePath(currentVFile.toNioPath()));
 
-      // PsiFile might be not committed at this point, take text from document
-      Document document = PsiDocumentManager.getInstance(project).getDocument(currentFile);
-      if (document == null) return;
-
-      CharSequence content = document.getImmutableCharSequence();
+      CharSequence content;
+      if (forcedInitialText != null) {
+        content = forcedInitialText;
+      }
+      else {
+        // PsiFile might be not committed at this point, take text from document
+        Document document = PsiDocumentManager.getInstance(project).getDocument(currentFile);
+        if (document == null) return;
+        content = document.getImmutableCharSequence();
+      }
 
       if (range != null && range.getStartOffset() == 0 && range.getLength() == content.length()) {
         // Prettier may remove trailing line break in Vue (WEB-56144, https://github.com/prettier/prettier/issues/13399).
@@ -344,7 +305,15 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
         rangeForRequest.set(null);
       }
 
-      text.set(JSLanguageServiceUtil.convertLineSeparatorsToFileOriginal(project, content, currentVFile).toString());
+      int[] offsetsToKeep = null;
+
+      var editor = FileEditorManager.getInstance(project).getSelectedTextEditor();
+      if (editor != null && !editor.isDisposed() && Objects.equals(editor.getVirtualFile(), currentVFile)) {
+        offsetsToKeep = new int[] { editor.getCaretModel().getOffset() };
+      }
+      var convertedText = JSLanguageServiceUtil.convertLineSeparatorsToFileOriginal(project, content, currentVFile, offsetsToKeep);
+
+      text.set(convertedText.toString());
       VirtualFile ignoreVFile = PrettierUtil.findIgnoreFile(project, currentVFile);
       if (ignoreVFile != null) {
         ignoreFilePath.set(ignoreVFile.getPath());
@@ -352,14 +321,26 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
     });
 
     if (text.isNull()) {
-      return PrettierLanguageService.FormatResult.UNSUPPORTED;
+      return CompletableFuture.completedFuture(PrettierLanguageService.FormatResult.UNSUPPORTED);
     }
 
     NodePackage nodePackage = PrettierConfiguration.getInstance(project).getPackage(currentFile);
     PrettierLanguageService service = PrettierLanguageService.getInstance(project, currentFile.getVirtualFile(), nodePackage);
 
-    CompletableFuture<PrettierLanguageService.FormatResult> formatFuture =
-      service.format(filePath.get(), ignoreFilePath.get(), text.get(), nodePackage, rangeForRequest.get());
+    return service.format(filePath.get(), ignoreFilePath.get(), text.get(), nodePackage, rangeForRequest.get());
+  }
+
+  static @Nullable PrettierLanguageService.FormatResult performRequestForFile(
+    @NotNull PsiFile currentFile,
+    @Nullable TextRange range,
+    @Nullable String forcedInitialText
+  ) {
+    boolean edt = ApplicationManager.getApplication().isDispatchThread();
+    if (!edt && ApplicationManager.getApplication().isReadAccessAllowed()) {
+      LOG.error("JSLanguageServiceUtil.awaitFuture() under read action may cause deadlock");
+    }
+
+    CompletableFuture<PrettierLanguageService.FormatResult> formatFuture = performRequestForFileAsync(currentFile, range, forcedInitialText);
     long timeout = edt ? EDT_TIMEOUT_MS : JSLanguageServiceUtil.getTimeout();
     return JSLanguageServiceUtil.awaitFuture(formatFuture, timeout, true, null, edt);
   }
@@ -384,21 +365,5 @@ public final class ReformatWithPrettierAction extends AnAction implements DumbAw
                                    : PrettierBundle.message("no.lines.changed");
     }
     return PrettierBundle.message("formatted.0.lines", number);
-  }
-
-  /**
-   * @return true if line separator was updated
-   */
-  private static boolean setDetectedLineSeparator(@NotNull Project project,
-                                                  @NotNull VirtualFile vFile,
-                                                  @Nullable LineSeparator newSeparator) {
-    if (newSeparator != null) {
-      String newSeparatorString = newSeparator.getSeparatorString();
-      if (!StringUtil.equals(vFile.getDetectedLineSeparator(), newSeparatorString)) {
-        AbstractConvertLineSeparatorsAction.changeLineSeparators(project, vFile, newSeparatorString);
-        return true;
-      }
-    }
-    return false;
   }
 }

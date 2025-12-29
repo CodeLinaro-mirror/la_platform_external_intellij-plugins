@@ -13,10 +13,110 @@
  */
 package com.google.dart.server.internal.remote;
 
-import com.google.dart.server.*;
+import com.google.dart.server.AnalysisServerListener;
+import com.google.dart.server.AnalysisServerSocket;
+import com.google.dart.server.AnalysisServerStatusListener;
+import com.google.dart.server.BasicConsumer;
+import com.google.dart.server.BulkFixesConsumer;
+import com.google.dart.server.Consumer;
+import com.google.dart.server.CreateContextConsumer;
+import com.google.dart.server.DartLspTextDocumentContentConsumer;
+import com.google.dart.server.DartLspWorkspaceApplyEditRequestConsumer;
+import com.google.dart.server.FindElementReferencesConsumer;
+import com.google.dart.server.FindMemberDeclarationsConsumer;
+import com.google.dart.server.FindMemberReferencesConsumer;
+import com.google.dart.server.FindTopLevelDeclarationsConsumer;
+import com.google.dart.server.FormatConsumer;
+import com.google.dart.server.GetAssistsConsumer;
+import com.google.dart.server.GetAvailableRefactoringsConsumer;
+import com.google.dart.server.GetDiagnosticsConsumer;
+import com.google.dart.server.GetElementDeclarationsConsumer;
+import com.google.dart.server.GetErrorsConsumer;
+import com.google.dart.server.GetFixesConsumer;
+import com.google.dart.server.GetHoverConsumer;
+import com.google.dart.server.GetImportedElementsConsumer;
+import com.google.dart.server.GetLibraryDependenciesConsumer;
+import com.google.dart.server.GetNavigationConsumer;
+import com.google.dart.server.GetPostfixCompletionConsumer;
+import com.google.dart.server.GetReachableSourcesConsumer;
+import com.google.dart.server.GetRefactoringConsumer;
+import com.google.dart.server.GetRuntimeCompletionConsumer;
+import com.google.dart.server.GetServerPortConsumer;
+import com.google.dart.server.GetSignatureConsumer;
+import com.google.dart.server.GetStatementCompletionConsumer;
+import com.google.dart.server.GetSuggestionDetailsConsumer;
+import com.google.dart.server.GetSuggestionDetailsConsumer2;
+import com.google.dart.server.GetSuggestionsConsumer;
+import com.google.dart.server.GetSuggestionsConsumer2;
+import com.google.dart.server.GetTypeHierarchyConsumer;
+import com.google.dart.server.GetVersionConsumer;
+import com.google.dart.server.GetWidgetDescriptionConsumer;
+import com.google.dart.server.ImportElementsConsumer;
+import com.google.dart.server.IsEnabledConsumer;
+import com.google.dart.server.IsPostfixCompletionApplicableConsumer;
+import com.google.dart.server.JsonConsumer;
+import com.google.dart.server.ListPostfixCompletionTemplatesConsumer;
+import com.google.dart.server.MapUriConsumer;
+import com.google.dart.server.OrganizeDirectivesConsumer;
+import com.google.dart.server.RequestListener;
+import com.google.dart.server.ResponseListener;
+import com.google.dart.server.SetWidgetPropertyValueConsumer;
+import com.google.dart.server.ShowMessageRequestConsumer;
+import com.google.dart.server.SortMembersConsumer;
+import com.google.dart.server.UpdateContentConsumer;
 import com.google.dart.server.generated.AnalysisServer;
 import com.google.dart.server.internal.BroadcastAnalysisServerListener;
-import com.google.dart.server.internal.remote.processor.*;
+import com.google.dart.server.internal.remote.processor.AnalysisErrorsProcessor;
+import com.google.dart.server.internal.remote.processor.AssistsProcessor;
+import com.google.dart.server.internal.remote.processor.CompletionIdProcessor;
+import com.google.dart.server.internal.remote.processor.CompletionIdProcessor2;
+import com.google.dart.server.internal.remote.processor.CreateContextProcessor;
+import com.google.dart.server.internal.remote.processor.DartLspTextDocumentContentProcessor;
+import com.google.dart.server.internal.remote.processor.FindElementReferencesProcessor;
+import com.google.dart.server.internal.remote.processor.FindMemberDeclarationsProcessor;
+import com.google.dart.server.internal.remote.processor.FindMemberReferencesProcessor;
+import com.google.dart.server.internal.remote.processor.FindTopLevelDeclarationsProcessor;
+import com.google.dart.server.internal.remote.processor.FixesProcessor;
+import com.google.dart.server.internal.remote.processor.FormatProcessor;
+import com.google.dart.server.internal.remote.processor.GetImportedElementsProcessor;
+import com.google.dart.server.internal.remote.processor.GetNavigationProcessor;
+import com.google.dart.server.internal.remote.processor.GetRefactoringProcessor;
+import com.google.dart.server.internal.remote.processor.GetRuntimeCompletionProcessor;
+import com.google.dart.server.internal.remote.processor.GetServerPortProcessor;
+import com.google.dart.server.internal.remote.processor.GetSuggestionDetailsProcessor;
+import com.google.dart.server.internal.remote.processor.GetSuggestionDetailsProcessor2;
+import com.google.dart.server.internal.remote.processor.HoverProcessor;
+import com.google.dart.server.internal.remote.processor.ImportElementsProcessor;
+import com.google.dart.server.internal.remote.processor.IsPostfixCompletionApplicableProcessor;
+import com.google.dart.server.internal.remote.processor.LibraryDependenciesProcessor;
+import com.google.dart.server.internal.remote.processor.ListPostfixCompletionTemplatesProcessor;
+import com.google.dart.server.internal.remote.processor.MapUriProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisAnalyzedFilesProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisClosingLabelsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisErrorsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisFlushResultsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisHighlightsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisImplementedProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisNavigationProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisOccurrencesProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisOutlineProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationAnalysisOverridesProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationCompletionAvailableSuggestionsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationCompletionExistingImportsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationCompletionResultsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationExecutionLaunchDataProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationLspProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationSearchResultsProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationServerConnectedProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationServerErrorProcessor;
+import com.google.dart.server.internal.remote.processor.NotificationServerStatusProcessor;
+import com.google.dart.server.internal.remote.processor.OrganizeDirectivesProcessor;
+import com.google.dart.server.internal.remote.processor.PostfixCompletionProcessor;
+import com.google.dart.server.internal.remote.processor.RefactoringGetAvailableProcessor;
+import com.google.dart.server.internal.remote.processor.SortMembersProcessor;
+import com.google.dart.server.internal.remote.processor.StatementCompletionProcessor;
+import com.google.dart.server.internal.remote.processor.TypeHierarchyProcessor;
+import com.google.dart.server.internal.remote.processor.VersionProcessor;
 import com.google.dart.server.internal.remote.utilities.RequestUtilities;
 import com.google.dart.server.internal.remote.utilities.ResponseUtilities;
 import com.google.dart.server.utilities.general.StringUtilities;
@@ -27,12 +127,28 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
-import org.dartlang.analysis.server.protocol.*;
+import org.dartlang.analysis.server.protocol.AnalysisOptions;
+import org.dartlang.analysis.server.protocol.DartLspApplyWorkspaceEditParams;
+import org.dartlang.analysis.server.protocol.DartLspApplyWorkspaceEditResult;
+import org.dartlang.analysis.server.protocol.DartLspPosition;
+import org.dartlang.analysis.server.protocol.DartLspRange;
+import org.dartlang.analysis.server.protocol.DartLspTextEdit;
+import org.dartlang.analysis.server.protocol.DartLspWorkspaceEdit;
+import org.dartlang.analysis.server.protocol.FlutterWidgetPropertyValue;
+import org.dartlang.analysis.server.protocol.ImportedElements;
+import org.dartlang.analysis.server.protocol.LibraryPathSet;
+import org.dartlang.analysis.server.protocol.MessageAction;
+import org.dartlang.analysis.server.protocol.RefactoringOptions;
+import org.dartlang.analysis.server.protocol.RequestError;
+import org.dartlang.analysis.server.protocol.RuntimeCompletionExpression;
+import org.dartlang.analysis.server.protocol.RuntimeCompletionVariable;
+import org.jetbrains.annotations.Nullable;
 import org.osgi.framework.Version;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -582,12 +698,21 @@ public abstract class RemoteAnalysisServerImpl implements AnalysisServer {
   }
 
   @Override
-  public void server_setClientCapabilities(List<String> requests, boolean supportsUris) {
+  public void server_setClientCapabilities(List<String> requests, boolean supportsUris, boolean supportsWorkspaceApplyEdits) {
     String id = generateUniqueId();
     if (requests == null) {
       requests = StringUtilities.EMPTY_LIST;
     }
-    sendRequestToServer(id, RequestUtilities.generateClientCapabilities(id, requests, supportsUris));
+    sendRequestToServer(id, RequestUtilities.generateClientCapabilities(id, requests, supportsUris, supportsWorkspaceApplyEdits));
+  }
+
+  @Override
+  public void lsp_connectToDtd(String uri) {
+    String id = generateUniqueId();
+    sendRequestToServer(id, RequestUtilities.generateConnectToDtd(id, uri), new BasicConsumer() {
+      @Override
+      public void received() { }
+    });
   }
 
   @Override
@@ -774,9 +899,129 @@ public abstract class RemoteAnalysisServerImpl implements AnalysisServer {
 
       server_showMessageRequest(type, message, messageActions, consumer);
     }
+    else if (method.equals("lsp.handle")) {
+      processLspRequestFromServer(idString, response.get("params").getAsJsonObject().get("lspMessage").getAsJsonObject());
+    }
 
     // it is a request from the server, even if we did not handle it
     return true;
+  }
+
+  private void processLspRequestFromServer(String dasRequestId, JsonObject lspMessage) {
+    String lspRequestId = lspMessage.get("id").getAsString();
+    String lspMethod = lspMessage.get("method").getAsString();
+    if (lspMethod.equals("workspace/applyEdit")) {
+      processWorspaceApplyEditRequestFromServer(dasRequestId, lspRequestId, lspMessage.get("params"));
+    }
+  }
+
+  /*
+    {
+      "id": "0",
+      "method": "lsp.handle",
+      "params": {
+        "lspMessage": {
+          "id": 0,
+          "jsonrpc": "2.0",
+          "method": "workspace/applyEdit",
+          "params": {
+            "edit": {
+              "changes": {
+                "file:///C:/home/test/lib/test.dart": [
+                  {
+                    "newText": "2",
+                    "range": {
+                      "end": {
+                        "character": 53,
+                        "line": 8
+                      },
+                      "start": {
+                        "character": 52,
+                        "line": 8
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "label": "Edit argument"
+          }
+        }
+      }
+    }
+  */
+  private void processWorspaceApplyEditRequestFromServer(String dasRequestId, String lspRequestId, JsonElement paramsElement) {
+    DartLspApplyWorkspaceEditParams workspaceEditParams = getAsWorkspaceEditParams(paramsElement);
+    if (workspaceEditParams == null) return;
+
+    DartLspWorkspaceApplyEditRequestConsumer consumer = new DartLspWorkspaceApplyEditRequestConsumer() {
+      @Override
+      public void workspaceEditApplied(DartLspApplyWorkspaceEditResult result) {
+        JsonObject lspResultElement = new JsonObject();
+        lspResultElement.addProperty("applied", result.getApplied());
+
+        JsonObject lspResponseElement = new JsonObject();
+        lspResponseElement.addProperty("id", lspRequestId);
+        lspResponseElement.addProperty("jsonrpc", "2.0");
+        lspResponseElement.add("result", lspResultElement);
+
+        JsonObject resultJsonElement = new JsonObject();
+        resultJsonElement.add("lspResponse", lspResponseElement);
+
+        JsonObject responseElement = new JsonObject();
+        responseElement.addProperty("id", dasRequestId);
+        responseElement.add("result", resultJsonElement);
+
+        sendResponseToServer(responseElement);
+      }
+    };
+
+    lsp_workspaceApplyEdit(workspaceEditParams, consumer);
+  }
+
+  private @Nullable DartLspApplyWorkspaceEditParams getAsWorkspaceEditParams(JsonElement paramsElement) {
+    JsonElement labelElement = paramsElement.getAsJsonObject().get("label");
+    String label = labelElement != null ? labelElement.getAsString() : null;
+
+    JsonElement editElement = paramsElement.getAsJsonObject().get("edit");
+    if (!(editElement instanceof JsonObject)) return null;
+
+    JsonElement changesElement = editElement.getAsJsonObject().get("changes");
+    if (!(changesElement instanceof JsonObject)) return null;
+
+    Map<String, List<DartLspTextEdit>> uriToTextEditMap = new LinkedHashMap<>();
+
+    for (Map.Entry<String, JsonElement> entry : changesElement.getAsJsonObject().entrySet()) {
+      String uri = entry.getKey();
+      JsonElement editsElement = entry.getValue();
+      if (!(editsElement instanceof JsonArray)) continue;
+
+      List<DartLspTextEdit> textEdits = new ArrayList<>();
+      for (JsonElement element : editsElement.getAsJsonArray()) {
+        String newText = element.getAsJsonObject().get("newText").getAsString();
+        DartLspRange range = getAsRange(element.getAsJsonObject().get("range"));
+        textEdits.add(new DartLspTextEdit(range, newText));
+      }
+
+      uriToTextEditMap.put(uri, textEdits);
+    }
+
+    DartLspWorkspaceEdit workspaceEdit = new DartLspWorkspaceEdit(uriToTextEditMap, null);
+    DartLspApplyWorkspaceEditParams workspaceEditParams = new DartLspApplyWorkspaceEditParams(workspaceEdit, label);
+
+    return workspaceEditParams;
+  }
+
+  private DartLspRange getAsRange(JsonElement rangeElement) {
+    DartLspPosition start = getAsPosition(rangeElement.getAsJsonObject().get("start"));
+    DartLspPosition end = getAsPosition(rangeElement.getAsJsonObject().get("end"));
+    return new DartLspRange(start, end);
+  }
+
+  private DartLspPosition getAsPosition(JsonElement positionElement) {
+    int line = positionElement.getAsJsonObject().get("line").getAsInt();
+    int character = positionElement.getAsJsonObject().get("character").getAsInt();
+    return new DartLspPosition(line, character);
   }
 
   private void processResponse(JsonObject response) throws Exception {

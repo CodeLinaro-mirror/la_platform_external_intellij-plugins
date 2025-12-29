@@ -3,10 +3,11 @@ package com.jetbrains.cidr.cpp.embedded.platformio.project
 import com.intellij.execution.ExecutionException
 import com.intellij.execution.ExecutionTargetManager
 import com.intellij.execution.Platform
+import com.intellij.execution.RunManager
 import com.intellij.execution.configurations.GeneralCommandLine
 import com.intellij.execution.configurations.PathEnvironmentVariableUtil
 import com.intellij.execution.configurations.PtyCommandLine
-import com.intellij.ide.impl.isTrusted
+import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
@@ -16,7 +17,7 @@ import java.nio.file.Path
 
 private const val POSIX_HOME_ENV_VAR_NAME = "HOME"
 private const val WIN_HOME_ENV_VAR_NAME = "USERPROFILE"
-const val ENV_PATH = "PATH"
+const val ENV_PATH: String = "PATH"
 
 class PlatformioCliBuilder(
   usePty:Boolean,
@@ -27,10 +28,10 @@ class PlatformioCliBuilder(
   private val commandLine: GeneralCommandLine
 
   init {
-    if (project?.isTrusted() == false) {
+    if (project?.let { TrustedProjects.isProjectTrusted(it) } == false) {
       throw ExecutionException(ClionEmbeddedPlatformioBundle.message("project.not.trusted"))
     }
-    commandLine = if(usePty) PtyCommandLine() else GeneralCommandLine()
+    commandLine = if(usePty) PtyCommandLine().withConsoleMode(false) else GeneralCommandLine()
   }
 
   fun withParams(vararg params: String): PlatformioCliBuilder {
@@ -76,6 +77,12 @@ class PlatformioCliBuilder(
       commandLine.withEnvironment(ENV_PATH, path + Platform.current().pathSeparator + pioBinFolder.toAbsolutePath())
     }
     commandLine.withWorkDirectory(project?.basePath ?: FileUtil.getTempDirectory())
+
+    if (project != null) {
+      val runConfiguration = RunManager.getInstance(project)
+        .selectedConfiguration?.configuration as? PlatformioDebugConfiguration
+      commandLine.withEnvironment(runConfiguration?.envs)
+    }
     return commandLine
   }
 

@@ -10,6 +10,7 @@ import org.jetbrains.qodana.staticAnalysis.inspections.config.InspectScope
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaProfileConfig
 import org.jetbrains.qodana.staticAnalysis.inspections.runner.startup.LoadedProfile
 import org.jetbrains.qodana.staticAnalysis.registerDynamicExternalInspectionsInTests
+import org.jetbrains.qodana.staticAnalysis.testFramework.QodanaRunnerTestCase
 import org.junit.Test
 import org.junit.jupiter.api.assertDoesNotThrow
 import java.io.File
@@ -30,7 +31,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
     assertEquals(false, testConfigureObject.deconfigured)
     runAnalysis()
     assertSarifEnabledRules("inspection-1", "inspection-2", "inspection-3")
-    val allRules = qodanaRunner().sarifRun.tool.extensions.flatMap { it.rules }
+    val allRules = manager.sarifRun.tool.extensions.flatMap { it.rules }
     val rulesToLevels = allRules.associate { it.id to it.defaultConfiguration.level }
     assertEquals(Level.WARNING, rulesToLevels["inspection-1"])
     assertEquals(Level.WARNING, rulesToLevels["inspection-3"])
@@ -42,7 +43,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   fun `import custom settings`() {
     runAnalysis()
     assertSarifEnabledRules("inspection-1", "inspection-3")
-    val allRules = qodanaRunner().sarifRun.tool.extensions.flatMap { it.rules }
+    val allRules = manager.sarifRun.tool.extensions.flatMap { it.rules }
     val rulesToLevels = allRules.associate { it.id to it.defaultConfiguration.level }
     assertEquals(Level.WARNING, rulesToLevels["inspection-1"])
     assertEquals(Level.ERROR, rulesToLevels["inspection-3"])
@@ -52,12 +53,12 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   fun `embedded profile`() {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.starter")
+        profile = QodanaProfileConfig.named("qodana.starter")
       )
     }
     runAnalysis()
     assertSarifEnabledRules("inspection-1", "inspection-3")
-    val allRules = qodanaRunner().sarifRun.tool.extensions.flatMap { it.rules }
+    val allRules = manager.sarifRun.tool.extensions.flatMap { it.rules }
     val rulesToLevels = allRules.associate { it.id to it.defaultConfiguration.level }
     assertEquals(Level.WARNING, rulesToLevels["inspection-1"])
     assertEquals(Level.ERROR, rulesToLevels["inspection-3"])
@@ -68,7 +69,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
     copyProjectProfiles()
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.project")
+        profile = QodanaProfileConfig.named("qodana.project"),
       )
     }
     runAnalysis()
@@ -80,7 +81,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
     runWithIdeaApplicationProfiles {
       updateQodanaConfig {
         it.copy(
-          profile = QodanaProfileConfig(name = "qodana.application")
+          profile = QodanaProfileConfig.named("qodana.application"),
         )
       }
       runAnalysis()
@@ -92,7 +93,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   fun `single tool`() {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:inspection-1")
+        profile = QodanaProfileConfig.named("qodana.single:inspection-1"),
       )
     }
     runAnalysis()
@@ -103,7 +104,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   fun `empty profile`() {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "empty")
+        profile = QodanaProfileConfig.named("empty"),
       )
     }
     runAnalysis()
@@ -114,7 +115,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   fun `default profile`() {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "Default")
+        profile = QodanaProfileConfig.named("Default"),
       )
     }
     runAnalysis()
@@ -174,7 +175,7 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   fun `external tool in yaml`() {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(path = getTestDataPath("inspection-profile.yaml").absolutePathString())
+        profile = QodanaProfileConfig.fromPath(getTestDataPath("inspection-profile.yaml").absolutePathString()),
       )
     }
 
@@ -185,14 +186,14 @@ class QodanaRunnerProfileProcessing : QodanaRunnerTestCase() {
   private fun loadProfileByName(name: String): LoadedProfile {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = name)
+        profile = QodanaProfileConfig.named(name)
       )
     }
     return loadInspectionProfile()
   }
 
   private fun getEnabledRules(): List<String> {
-    val allRules = qodanaRunner().sarifRun.tool.extensions.flatMap { it.rules }
+    val allRules = manager.sarifRun.tool.extensions.flatMap { it.rules }
     return allRules.filter { it.defaultConfiguration.enabled }.map { it.id }
   }
 

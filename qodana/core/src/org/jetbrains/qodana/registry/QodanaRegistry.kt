@@ -7,6 +7,8 @@ import java.util.*
 object QodanaRegistry {
   @VisibleForTesting
   const val CLOUD_INTEGRATION_ENABLE_KEY = "qd.cloud.integration.enabled"
+  @VisibleForTesting
+  const val SCOPE_EXTENDING_ENABLE_KEY = "qd.scope.extending.enabled"
 
   val isQodanaLicenseAgreementCallbackEnabled: Boolean
     get() = Registry.`is`("qd.license.agreement.callback.enabled", true)
@@ -19,6 +21,9 @@ object QodanaRegistry {
 
   val isQodanaCloudIntegrationEnabled: Boolean
     get() = Registry.`is`(CLOUD_INTEGRATION_ENABLE_KEY, true)
+
+  val isScopeExtendingEnabled: Boolean
+    get() = Registry.`is`(SCOPE_EXTENDING_ENABLE_KEY, false)
 
   val openSarifInEditor: Boolean
     get() = Registry.`is`("qd.open.sarif.in.editor", false)
@@ -41,9 +46,6 @@ object QodanaRegistry {
   val vcsRevisionMaxPages: Int
     get() = Registry.intValue("qd.vcs.revision.max.pages", 10)
 
-  val cloudRequestRetriesCount: Int
-    get() = Registry.intValue("qd.cloud.request.retries.count", 2)
-
   val cloudDownloadRetriesCount: Int
     get() = Registry.intValue("qd.cloud.download.retries.count", 2)
 
@@ -56,18 +58,6 @@ object QodanaRegistry {
   object Cloud {
     val website: String
       get() = fromRegistryOrDefaultIfEmpty("qd.cloud.website", "https://qodana.cloud")
-
-    val cloudApi: String
-      get() = fromRegistryOrDefaultIfEmpty("qd.cloud.api", "https://api.qodana.cloud")
-
-    val jbaOAuthUrl: String
-      get() = fromRegistryOrDefaultIfEmpty("qd.cloud.jba.oauth.url","https://oauth.account.jetbrains.com/oauth2/auth")
-
-    val jbaAuthReferrer: String
-      get() = fromRegistryOrDefaultIfEmpty("qd.cloud.jba.auth.referrer", "https://account.jetbrains.com/")
-
-    val jbaClientId: String
-      get() = fromRegistryOrDefaultIfEmpty("qd.cloud.jba.auth.client.id", "qodana")
   }
 }
 

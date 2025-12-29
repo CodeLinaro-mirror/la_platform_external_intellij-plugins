@@ -1,0 +1,369 @@
+{
+  "runs": [
+    {
+      "language": "en-US",
+      "results": [
+        {
+          "ruleId": "QodanaSanity",
+          "kind": "fail",
+          "level": "error",
+          "message": {
+            "text": "[UNRESOLVED_REFERENCE] Unresolved reference 'Foo'.",
+            "markdown": "\\[UNRESOLVED_REFERENCE\\] Unresolved reference 'Foo'."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test-module/org/Main.kt",
+                  "uriBaseId": "SRCROOT"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 12,
+                  "charOffset": 24,
+                  "charLength": 3,
+                  "snippet": {
+                    "text": "Foo"
+                  },
+                  "sourceLanguage": "kotlin"
+                },
+                "contextRegion": {
+                  "startLine": 1,
+                  "startColumn": 1,
+                  "charOffset": 0,
+                  "charLength": 101,
+                  "snippet": {
+                    "text": "package org\n\nclass Baz: Foo() {\n  fun method(param: Param, param: List<Param2>) {\n    unknownMethod()"
+                  },
+                  "sourceLanguage": "kotlin"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "testUnresolved types",
+                  "kind": "module"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "equalIndicator/v2": "ab3f8e35fbaa58f9",
+            "equalIndicator/v1": "f7b89bbcc7ee79f9043a8bea59db172c6c8ab7e8984da448b8543940f11888c5"
+          },
+          "properties": {
+            "ideaSeverity": "ERROR",
+            "qodanaSeverity": "Critical",
+            "problemType": "REGULAR",
+            "tags": [
+              "kotlin",
+              "UNRESOLVED_REFERENCE"
+            ]
+          }
+        },
+        {
+          "ruleId": "QodanaSanity",
+          "kind": "fail",
+          "level": "error",
+          "message": {
+            "text": "[REDECLARATION] Conflicting declarations: param: param: List",
+            "markdown": "\\[REDECLARATION\\] Conflicting declarations: param: param: List"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test-module/org/Main.kt",
+                  "uriBaseId": "SRCROOT"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 14,
+                  "charOffset": 45,
+                  "charLength": 5,
+                  "snippet": {
+                    "text": "param"
+                  },
+                  "sourceLanguage": "kotlin"
+                },
+                "contextRegion": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "charOffset": 12,
+                  "charLength": 93,
+                  "snippet": {
+                    "text": "\nclass Baz: Foo() {\n  fun method(param: Param, param: List<Param2>) {\n    unknownMethod()\n  }"
+                  },
+                  "sourceLanguage": "kotlin"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "testUnresolved types",
+                  "kind": "module"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "equalIndicator/v2": "009694076850ad29",
+            "equalIndicator/v1": "4a43a2b903cb1178da2856af7e94feb5dbc20a26acd28ed4cfb7c0a008299d1c"
+          },
+          "properties": {
+            "ideaSeverity": "ERROR",
+            "qodanaSeverity": "Critical",
+            "problemType": "REGULAR",
+            "tags": [
+              "kotlin",
+              "REDECLARATION"
+            ]
+          }
+        },
+        {
+          "ruleId": "QodanaSanity",
+          "kind": "fail",
+          "level": "error",
+          "message": {
+            "text": "[UNRESOLVED_REFERENCE] Unresolved reference 'Param'.",
+            "markdown": "\\[UNRESOLVED_REFERENCE\\] Unresolved reference 'Param'."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test-module/org/Main.kt",
+                  "uriBaseId": "SRCROOT"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 21,
+                  "charOffset": 52,
+                  "charLength": 5,
+                  "snippet": {
+                    "text": "Param"
+                  },
+                  "sourceLanguage": "kotlin"
+                },
+                "contextRegion": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "charOffset": 12,
+                  "charLength": 93,
+                  "snippet": {
+                    "text": "\nclass Baz: Foo() {\n  fun method(param: Param, param: List<Param2>) {\n    unknownMethod()\n  }"
+                  },
+                  "sourceLanguage": "kotlin"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "testUnresolved types",
+                  "kind": "module"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "equalIndicator/v2": "5f57d7c1e98c2b95",
+            "equalIndicator/v1": "6303d5ee5a541b3320a3c61e0aa1a067d0326414d68e6e3d0e1924df134089ba"
+          },
+          "properties": {
+            "ideaSeverity": "ERROR",
+            "qodanaSeverity": "Critical",
+            "problemType": "REGULAR",
+            "tags": [
+              "kotlin",
+              "UNRESOLVED_REFERENCE"
+            ]
+          }
+        },
+        {
+          "ruleId": "QodanaSanity",
+          "kind": "fail",
+          "level": "error",
+          "message": {
+            "text": "[REDECLARATION] Conflicting declarations: param: param: List",
+            "markdown": "\\[REDECLARATION\\] Conflicting declarations: param: param: List"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test-module/org/Main.kt",
+                  "uriBaseId": "SRCROOT"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 28,
+                  "charOffset": 59,
+                  "charLength": 5,
+                  "snippet": {
+                    "text": "param"
+                  },
+                  "sourceLanguage": "kotlin"
+                },
+                "contextRegion": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "charOffset": 12,
+                  "charLength": 93,
+                  "snippet": {
+                    "text": "\nclass Baz: Foo() {\n  fun method(param: Param, param: List<Param2>) {\n    unknownMethod()\n  }"
+                  },
+                  "sourceLanguage": "kotlin"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "testUnresolved types",
+                  "kind": "module"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "equalIndicator/v2": "e45bebed6efc1153",
+            "equalIndicator/v1": "ed484071a72501b13d6f8e539a6cbff052fdfa985d24dec33a12f707a9e2c7ad"
+          },
+          "properties": {
+            "ideaSeverity": "ERROR",
+            "qodanaSeverity": "Critical",
+            "problemType": "REGULAR",
+            "tags": [
+              "kotlin",
+              "REDECLARATION"
+            ]
+          }
+        },
+        {
+          "ruleId": "QodanaSanity",
+          "kind": "fail",
+          "level": "error",
+          "message": {
+            "text": "[UNRESOLVED_REFERENCE] Unresolved reference 'Param2'.",
+            "markdown": "\\[UNRESOLVED_REFERENCE\\] Unresolved reference 'Param2'."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test-module/org/Main.kt",
+                  "uriBaseId": "SRCROOT"
+                },
+                "region": {
+                  "startLine": 4,
+                  "startColumn": 40,
+                  "charOffset": 71,
+                  "charLength": 6,
+                  "snippet": {
+                    "text": "Param2"
+                  },
+                  "sourceLanguage": "kotlin"
+                },
+                "contextRegion": {
+                  "startLine": 2,
+                  "startColumn": 1,
+                  "charOffset": 12,
+                  "charLength": 93,
+                  "snippet": {
+                    "text": "\nclass Baz: Foo() {\n  fun method(param: Param, param: List<Param2>) {\n    unknownMethod()\n  }"
+                  },
+                  "sourceLanguage": "kotlin"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "testUnresolved types",
+                  "kind": "module"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "equalIndicator/v2": "28bf818a3b8a465c",
+            "equalIndicator/v1": "d600867327976b807807debf1619a93b9aacbe25e293991aaabd3b332ed0aa19"
+          },
+          "properties": {
+            "ideaSeverity": "ERROR",
+            "qodanaSeverity": "Critical",
+            "problemType": "REGULAR",
+            "tags": [
+              "kotlin",
+              "UNRESOLVED_REFERENCE"
+            ]
+          }
+        },
+        {
+          "ruleId": "QodanaSanity",
+          "kind": "fail",
+          "level": "error",
+          "message": {
+            "text": "[UNRESOLVED_REFERENCE] Unresolved reference 'unknownMethod'.",
+            "markdown": "\\[UNRESOLVED_REFERENCE\\] Unresolved reference 'unknownMethod'."
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test-module/org/Main.kt",
+                  "uriBaseId": "SRCROOT"
+                },
+                "region": {
+                  "startLine": 5,
+                  "startColumn": 5,
+                  "charOffset": 86,
+                  "charLength": 13,
+                  "snippet": {
+                    "text": "unknownMethod"
+                  },
+                  "sourceLanguage": "kotlin"
+                },
+                "contextRegion": {
+                  "startLine": 3,
+                  "startColumn": 1,
+                  "charOffset": 13,
+                  "charLength": 94,
+                  "snippet": {
+                    "text": "class Baz: Foo() {\n  fun method(param: Param, param: List<Param2>) {\n    unknownMethod()\n  }\n}"
+                  },
+                  "sourceLanguage": "kotlin"
+                }
+              },
+              "logicalLocations": [
+                {
+                  "fullyQualifiedName": "testUnresolved types",
+                  "kind": "module"
+                }
+              ]
+            }
+          ],
+          "partialFingerprints": {
+            "equalIndicator/v2": "012d838fd7e68048",
+            "equalIndicator/v1": "5241dcfa9d9378fd3dbec7cef6bd3e8ef237ae960f4fe3a00edc6fe39ab3916f"
+          },
+          "properties": {
+            "ideaSeverity": "ERROR",
+            "qodanaSeverity": "Critical",
+            "problemType": "REGULAR",
+            "tags": [
+              "kotlin",
+              "UNRESOLVED_REFERENCE"
+            ]
+          }
+        }
+      ],
+      "automationDetails": {
+        "id": "tests",
+        "guid": "tests",
+        "properties": {
+          "jobUrl": "",
+          "analysisKind": "regular"
+        }
+      },
+      "newlineSequences": [
+        "\r\n",
+        "\n"
+      ]
+    }
+  ]
+}

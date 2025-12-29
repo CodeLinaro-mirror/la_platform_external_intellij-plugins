@@ -1048,7 +1048,7 @@ public interface AnalysisServer {
    *        protocol (see the "lsp" domain). LSP notifications are automatically enabled when the
    *        client sets this capability.
    */
-  public void server_setClientCapabilities(List<String> requests, boolean supportsUris);
+  public void server_setClientCapabilities(List<String> requests, boolean supportsUris, boolean supportsWorkspaceApplyEdits);
 
   /**
    * {@code server.setSubscriptions}
@@ -1083,6 +1083,10 @@ public interface AnalysisServer {
    * @param actions The labels of the buttons by which the user can dismiss the message.
    */
   public void server_showMessageRequest(String type, String message, List<MessageAction> actions, ShowMessageRequestConsumer consumer);
+
+  public void lsp_workspaceApplyEdit(DartLspApplyWorkspaceEditParams params, DartLspWorkspaceApplyEditRequestConsumer consumer);
+
+  public void lsp_connectToDtd(String uri);
 
   /**
    * {@code server.shutdown}

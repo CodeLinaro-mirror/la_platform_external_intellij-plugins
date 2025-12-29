@@ -3,18 +3,22 @@ package org.angular2.codeInsight
 
 import com.intellij.codeInsight.template.impl.TemplateManagerImpl
 import com.intellij.javascript.testFramework.web.WebFrameworkTestModule
-import com.intellij.webSymbols.testFramework.LookupElementInfo
-import com.intellij.webSymbols.testFramework.enableIdempotenceChecksOnEveryCache
+import com.intellij.platform.lsp.tests.waitUntilFileOpenedByLspServer
+import com.intellij.polySymbols.testFramework.LookupElementInfo
+import com.intellij.polySymbols.testFramework.checkLookupItems
+import com.intellij.polySymbols.testFramework.enableIdempotenceChecksOnEveryCache
 import org.angular2.Angular2TestCase
 import org.angular2.Angular2TestModule
 import org.angular2.Angular2TestModule.ANGULAR_CORE_13_3_5
+import org.angular2.Angular2TestModule.ANGULAR_CORE_15_1_5
+import org.angular2.Angular2TestModule.ANGULAR_CORE_19_2_0
 import org.angular2.Angular2TsConfigFile
 
 class Angular2CompletionTest : Angular2TestCase("completion", true) {
 
   override fun setUp() {
     super.setUp()
-    // Let's ensure we don't get WebSymbols registry stack overflows randomly
+    // Let's ensure we don't get PolySymbols registry stack overflows randomly
     this.enableIdempotenceChecksOnEveryCache()
   }
 
@@ -34,7 +38,7 @@ class Angular2CompletionTest : Angular2TestCase("completion", true) {
 
   fun testHostDirectiveInputMappingOutsideLiteral() =
     doLookupTest(renderTypeText = true, renderPriority = false, renderPresentedText = true) {
-      it.priority >= 100
+      it.priority >= 90
     }
 
   fun testHostDirectiveOutputMapping() =
@@ -181,6 +185,10 @@ class Angular2CompletionTest : Angular2TestCase("completion", true) {
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "html", checkDocumentation = true,
                  lookupItemFilter = { it.lookupString == "\$count" })
 
+  fun testForBlockVariablesInExpr() =
+    doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "html",
+                 lookupItemFilter = { it.priority >= 100 })
+
   fun testDeferBlockTimeExpressionStart() =
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "html")
 
@@ -191,13 +199,13 @@ class Angular2CompletionTest : Angular2TestCase("completion", true) {
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "html")
 
   fun testDeferBlockParametersNg19() =
-    doLookupTest(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4, extension = "html")
+    doLookupTest(Angular2TestModule.ANGULAR_CORE_19_2_0, extension = "html")
 
   fun testDeferBlockPrefetchParameters() =
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "html")
 
   fun testDeferBlockHydrateParameters() =
-    doLookupTest(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4, extension = "html")
+    doLookupTest(Angular2TestModule.ANGULAR_CORE_19_2_0, extension = "html")
 
   fun testDeferBlockOnTriggers() =
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "html")
@@ -270,6 +278,10 @@ class Angular2CompletionTest : Angular2TestCase("completion", true) {
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, extension = "ts",
                  locations = (1..6).map { "\"<caret>area$it\"" })
 
+  fun testSignalStore() =
+    doLookupTest(Angular2TestModule.ANGULAR_CORE_20_1_4, Angular2TestModule.NGRX_SIGNALS_20_1_0, extension = "ts",
+                 configurators = listOf(Angular2TsConfigFile()))
+
   fun testTemplateBindingsNgIf() =
     doLookupTest(Angular2TestModule.ANGULAR_CORE_17_3_0, Angular2TestModule.ANGULAR_COMMON_17_3_0, extension = "ts",
                  lookupItemFilter = { it.priority > 0 && it.lookupString != "Component" },
@@ -301,8 +313,45 @@ class Angular2CompletionTest : Angular2TestCase("completion", true) {
 
   fun testTemplateBindingsNgForContextDocumentation() =
     doLookupTest(Angular2TestModule.ANGULAR_CORE_18_2_1, Angular2TestModule.ANGULAR_COMMON_18_2_1, extension = "ts",
-                 lookupItemFilter = { it.lookupString == "index" || it.lookupString == "last" || it.lookupString == "ngForOf"},
+                 lookupItemFilter = { it.lookupString == "index" || it.lookupString == "last" || it.lookupString == "ngForOf" },
                  checkDocumentation = true)
+
+  fun testCssCustomProperty() =
+    doLookupTest(ANGULAR_CORE_19_2_0, extension = "ts", checkDocumentation = true, dir = true)
+
+  fun testTailwindInNgClass() =
+    doConfiguredTest(ANGULAR_CORE_19_2_0, Angular2TestModule.TAILWINDCSS_4_1_7, extension = "ts", dir = true,
+                     configureFileName = "src/tailwindInNgClass.ts") {
+      waitUntilFileOpenedByLspServer(getProject(), getFile().getVirtualFile())
+      checkLookupItems(renderTypeText = true)
+    }
+
+  fun testNoKeyupEventCodeModifierNg13() =
+    doLookupTest(ANGULAR_CORE_13_3_5, extension = "html") {
+      it.lookupString.endsWith(".")
+    }
+
+  fun testKeyupEventCodeModifierNg15() =
+    doLookupTest(ANGULAR_CORE_15_1_5, extension = "html") {
+      it.lookupString.endsWith(".")
+    }
+
+  fun testNarrowingInCaseBlock() =
+    doLookupTest(ANGULAR_CORE_19_2_0, extension = "html", dir = true, configurators = listOf(Angular2TsConfigFile())) {
+      it.priority > 0.0
+    }
+
+  fun testAutoImportWithDFilesNg19() =
+    doCompletionAutoPopupTest(ANGULAR_CORE_19_2_0, configureFileName = "autoImportWithDFiles.ts", checkResult = true) {
+      completeBasic()
+      type("SetFn\n")
+    }
+
+  fun testAutoImportWithDFilesNg20_1() =
+    doCompletionAutoPopupTest(Angular2TestModule.ANGULAR_CORE_20_1_4, configureFileName = "autoImportWithDFiles.ts", checkResult = true) {
+      completeBasic()
+      type("SetFn\n")
+    }
 
   private fun notAnElement(it: LookupElementInfo): Boolean = !it.lookupString.startsWith("<")
 

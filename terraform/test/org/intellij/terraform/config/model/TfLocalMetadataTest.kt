@@ -1,3 +1,4 @@
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.intellij.terraform.config.model
 
 import com.intellij.openapi.actionSystem.ex.ActionUtil
@@ -11,15 +12,15 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.platform.backend.workspace.WorkspaceModel
 import com.intellij.platform.backend.workspace.virtualFile
 import com.intellij.testFramework.common.timeoutRunBlocking
+import com.intellij.testFramework.common.waitUntil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import com.intellij.testFramework.fixtures.impl.CodeInsightTestFixtureImpl
-import com.intellij.testFramework.waitUntil
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.intellij.terraform.config.inspection.HCLBlockMissingPropertyInspection
-import org.intellij.terraform.config.model.local.LocalSchemaService
+import org.intellij.terraform.config.inspection.HclBlockMissingPropertyInspection
 import org.intellij.terraform.config.model.local.TERRAFORM_LOCK_FILE_NAME
-import org.intellij.terraform.config.model.local.TFLocalMetaEntity
+import org.intellij.terraform.config.model.local.TfLocalMetaEntity
+import org.intellij.terraform.config.model.local.TfLocalSchemaService
 import org.intellij.terraform.config.util.TfCommandLineServiceMock
 import org.intellij.terraform.install.TfToolType
 import org.intellij.terraform.runtime.TfProjectSettings
@@ -146,8 +147,8 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
           }
         """.trimIndent()
 
-  private val localSchemaService: LocalSchemaService
-    get() = project.service<LocalSchemaService>()
+  private val tfLocalSchemaService: TfLocalSchemaService
+    get() = project.service<TfLocalSchemaService>()
 
   private fun loadAndCheckDoMetadata(dummyPropName: String) {
     TfCommandLineServiceMock.instance.mockCommandLine(
@@ -156,11 +157,11 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
 
     myFixture.configureByText(TERRAFORM_LOCK_FILE_NAME, MY_DO_LOCK)
 
-    myFixture.enableInspections(HCLBlockMissingPropertyInspection::class.java)
+    myFixture.enableInspections(HclBlockMissingPropertyInspection::class.java)
     myFixture.configureByText("main.tf", genInspectedMain(dummyPropName))
     myFixture.doHighlighting() // to trigger model building
     timeoutRunBlocking {
-      localSchemaService.awaitModelsReady()
+      tfLocalSchemaService.awaitModelsReady()
     }
     myFixture.testHighlighting("main.tf")
   }
@@ -169,7 +170,7 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
     loadAndCheckDoMetadata("dummyProp")
     timeoutRunBlocking {
       waitUntil("one metadata file remains") {
-        1L == Files.list(localSchemaService.localModelPath).use { it.count() }
+        1L == Files.list(tfLocalSchemaService.localModelPath).use { it.count() }
       }
     }
   }
@@ -192,7 +193,7 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
       myFixture.configureByText("main.tf", genInspectedMain("dummyProp1"))
       myFixture.doHighlighting() // should not trigger model building
       timeoutRunBlocking {
-        localSchemaService.awaitModelsReady()
+        tfLocalSchemaService.awaitModelsReady()
       }
       myFixture.testHighlighting("main.tf")
       assertTrue("Commands should have been not executed", TfCommandLineServiceMock.instance.requestsToVerify().isEmpty())
@@ -207,7 +208,7 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
           testRootDisposable)
 
         myFixture.configureByText(TERRAFORM_LOCK_FILE_NAME, MY_DO_LOCK)
-        myFixture.enableInspections(HCLBlockMissingPropertyInspection::class.java)
+        myFixture.enableInspections(HclBlockMissingPropertyInspection::class.java)
         myFixture.configureByText("main.tf", genInspectedMain("dummyProp1"))
         withContext(Dispatchers.EDT) {
           writeIntentReadAction {
@@ -215,7 +216,7 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
           }
         }
         waitUntil { TfCommandLineServiceMock.instance.requestsToVerify().isNotEmpty() }
-        localSchemaService.awaitModelsReady()
+        tfLocalSchemaService.awaitModelsReady()
         myFixture.testHighlighting("main.tf")
       }
     }
@@ -227,11 +228,11 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
 
     val lockFile = myFixture.configureByText(TERRAFORM_LOCK_FILE_NAME, MY_DO_LOCK)
 
-    myFixture.enableInspections(HCLBlockMissingPropertyInspection::class.java)
+    myFixture.enableInspections(HclBlockMissingPropertyInspection::class.java)
     timeoutRunBlocking {
-      localSchemaService.awaitModelsReady()
+      tfLocalSchemaService.awaitModelsReady()
       readAction {
-        val entities = WorkspaceModel.getInstance(project).currentSnapshot.entities(TFLocalMetaEntity::class.java).toList()
+        val entities = WorkspaceModel.getInstance(project).currentSnapshot.entities(TfLocalMetaEntity::class.java).toList()
         Assert.assertEquals(entities.single().lockFile.virtualFile, lockFile.virtualFile)
       }
     }
@@ -240,11 +241,11 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
   fun testNewLockNotPickedUpIfLazy() = withAdvancedSettingValue("org.intellij.terraform.config.build.metadata.eagerly", false) {
     val lock = myFixture.configureByText(TERRAFORM_LOCK_FILE_NAME, MY_DO_LOCK)
 
-    myFixture.enableInspections(HCLBlockMissingPropertyInspection::class.java)
+    myFixture.enableInspections(HclBlockMissingPropertyInspection::class.java)
     timeoutRunBlocking {
-      localSchemaService.awaitModelsReady()
+      tfLocalSchemaService.awaitModelsReady()
       readAction {
-        val entities = WorkspaceModel.getInstance(project).currentSnapshot.entities(TFLocalMetaEntity::class.java)
+        val entities = WorkspaceModel.getInstance(project).currentSnapshot.entities(TfLocalMetaEntity::class.java)
           .filter { it.lockFile.virtualFile != lock.virtualFile }
           .toList()
         assertEmpty(entities)
@@ -260,12 +261,12 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
 
     myFixture.configureByText(TERRAFORM_LOCK_FILE_NAME, MY_DO_LOCK)
 
-    myFixture.enableInspections(HCLBlockMissingPropertyInspection::class.java)
+    myFixture.enableInspections(HclBlockMissingPropertyInspection::class.java)
     myFixture.configureByText("main.tf", genInspectedMain("dummyProp"))
     myFixture.doHighlighting()
     timeoutRunBlocking {
       waitUntil { TfCommandLineServiceMock.instance.requestsToVerify().isNotEmpty() }
-      localSchemaService.awaitModelsReady()
+      tfLocalSchemaService.awaitModelsReady()
     }
     myFixture.testHighlighting("main.tf")
   }
@@ -276,18 +277,18 @@ open class TfLocalMetadataTest : BasePlatformTestCase() {
       testRootDisposable)
 
     myFixture.configureByText(TERRAFORM_LOCK_FILE_NAME, MY_DO_LOCK)
-    myFixture.enableInspections(HCLBlockMissingPropertyInspection::class.java)
+    myFixture.enableInspections(HclBlockMissingPropertyInspection::class.java)
     myFixture.configureByText("main.tf", genInspectedMain("dummyProp"))
     myFixture.doHighlighting()
     timeoutRunBlocking {
       waitUntil {
-        localSchemaService.awaitModelsReady()
+        tfLocalSchemaService.awaitModelsReady()
         TfCommandLineServiceMock.instance.requestsToVerify().isNotEmpty()
       }
     }
     (0..5).forEach { i ->
       timeoutRunBlocking {
-        localSchemaService.awaitModelsReady()
+        tfLocalSchemaService.awaitModelsReady()
       }
       myFixture.doHighlighting()
     }
@@ -308,8 +309,8 @@ class TfEagerLocalMetadataTest : TfLocalMetadataTest() {
     Assume.assumeFalse(currentValue)
     AdvancedSettings.setBoolean("org.intellij.terraform.config.build.metadata.eagerly", true)
 
-    Disposer.register(testRootDisposable, {
+    Disposer.register(testRootDisposable) {
       AdvancedSettings.setBoolean("org.intellij.terraform.config.build.metadata.eagerly", currentValue)
-    })
+    }
   }
 }

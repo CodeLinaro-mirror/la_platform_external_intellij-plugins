@@ -1,8 +1,9 @@
-// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.intellij.terraform.config.documentation
 
 import com.intellij.openapi.application.readAction
-import com.intellij.psi.*
+import com.intellij.psi.PsiElement
+import com.intellij.psi.SmartPsiElementPointer
 import com.intellij.psi.util.childrenOfType
 import org.intellij.terraform.config.Constants.HCL_DATASOURCE_IDENTIFIER
 import org.intellij.terraform.config.Constants.HCL_PROVIDER_IDENTIFIER
@@ -13,7 +14,8 @@ import org.intellij.terraform.config.model.ProviderType
 import org.intellij.terraform.config.model.TypeModelProvider
 import org.intellij.terraform.config.psi.TfDocumentPsi
 import org.intellij.terraform.hcl.psi.*
-
+import org.intellij.terraform.hcl.psi.HCLPsiUtil.getRequiredProviderProperty
+import org.intellij.terraform.hcl.psi.common.ProviderDefinedFunction
 
 internal abstract class BaseTfDocUrlProvider {
 
@@ -26,6 +28,9 @@ internal abstract class BaseTfDocUrlProvider {
 
     @JvmStatic
     val PROVIDER: String = "provider"
+
+    @JvmStatic
+    val FUNCTION: String = "functions"
   }
 
   internal suspend fun getDocumentationUrl(pointer: SmartPsiElementPointer<PsiElement>): List<String?> {
@@ -34,6 +39,7 @@ internal abstract class BaseTfDocUrlProvider {
       HCL_RESOURCE_IDENTIFIER -> listOf(getDocUrl(blockData, RESOURCES))
       HCL_DATASOURCE_IDENTIFIER -> listOf(getDocUrl(blockData, DATASOURCES))
       HCL_PROVIDER_IDENTIFIER -> listOf(getDocUrl(blockData, PROVIDER))
+      FUNCTION -> listOf(getDocUrl(blockData, FUNCTION))
       else -> emptyList()
     }
   }
@@ -46,6 +52,10 @@ internal abstract class BaseTfDocUrlProvider {
 
   private suspend fun buildBlockData(pointer: SmartPsiElementPointer<PsiElement>): BlockData = readAction {
     val element = pointer.element ?: return@readAction BlockData("", "", null, null)
+    // These HCL elements are not related with root HCLBlock, that's why we return BlockData directly
+    getBlockDataIfProviderFunction(element)?.let { return@readAction it }
+    getBlockDataIfRequiredProvider(element)?.let { return@readAction it }
+
     val (block, parameter) = when (element) {
       is HCLBlock -> {
         Pair(element, null)
@@ -74,8 +84,7 @@ internal abstract class BaseTfDocUrlProvider {
     return parentBlock?.let { Pair(it, paramName) }
   }
 
-  private fun getProviderData(element: PsiElement,
-                              identifier: String): ProviderData? {
+  private fun getProviderData(element: PsiElement, identifier: String): ProviderData? {
     val provider = getProvider(identifier, element) ?: return null
     return ProviderData(provider.namespace, provider.type, provider.version.ifEmpty { LATEST_VERSION })
   }
@@ -85,5 +94,31 @@ internal abstract class BaseTfDocUrlProvider {
 
     val model = TypeModelProvider.getModel(element)
     return model.getProviderType(identifier, element)
+  }
+
+  private fun getBlockDataIfProviderFunction(element: PsiElement): BlockData? {
+    val function = element as? ProviderDefinedFunction<*> ?: element.parent as? ProviderDefinedFunction<*> ?: return null
+
+    val providerName = function.provider.getNameOrText()
+    val functionName = function.function.getNameOrText()
+
+    val providerData = getProviderData(function, providerName)
+    return BlockData(functionName, FUNCTION, null, providerData)
+  }
+
+  private fun getBlockDataIfRequiredProvider(element: PsiElement): BlockData? {
+    val providerProperty = element.getRequiredProviderProperty() ?: return null
+
+    val providerName = providerProperty.name
+    val providerData = parseToProviderDataFromProperty(providerProperty, providerName)
+    return BlockData(providerName, PROVIDER, null, providerData)
+  }
+
+  private fun parseToProviderDataFromProperty(providerProperty: HCLProperty, providerName: String): ProviderData? {
+    val providerObject = providerProperty.value as? HCLObject ?: return null
+    val source = providerObject.findProperty("source")?.value as? HCLStringLiteral ?: return null
+    val version = providerObject.findProperty("version")?.value as? HCLStringLiteral ?: return null
+
+    return ProviderData(source.value.takeWhile { it != '/' }, providerName, version.value)
   }
 }

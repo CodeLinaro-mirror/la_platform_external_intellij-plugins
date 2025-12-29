@@ -1,4 +1,5 @@
 import type * as ts from "./tsserverlibrary.shim";
+import type {Range} from "tsc-ide-plugin/protocol"
 import {Angular2TcbMappingInfo} from "./mappings"
 import {AngularTranspiledTemplate, buildAngularTranspiledTemplate} from "./code"
 
@@ -61,8 +62,7 @@ type TranspiledTemplateArguments = {
 type GetGeneratedElementTypeArguments = {
   file: string;
   projectFileName?: string;
-  startOffset: number,
-  endOffset: number,
+  range: Range,
   forceReturnType: boolean,
 }
 
@@ -114,6 +114,6 @@ function ngGetGeneratedElementTypeHandler(ts: typeof import('tsc-ide-plugin/tsse
   let project = (projectFileName ? projectService.findProject(projectFileName) : undefined)
     ?? projectService.getDefaultProjectForFile(fileName, true)
   return project?.getLanguageService()?.webStormNgGetGeneratedElementType(
-    ts, fileName, requestArguments.startOffset, requestArguments.endOffset, requestArguments.forceReturnType, projectService.cancellationToken as any
+    ts, fileName, requestArguments.range, requestArguments.forceReturnType, projectService.cancellationToken as any
   ) ?? {responseRequired: true, response: {}}
 };
