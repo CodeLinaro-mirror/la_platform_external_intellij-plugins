@@ -12,7 +12,7 @@ data class QodanaCoverageYamlConfig(
 
 data class QodanaYamlConfig(
   val version: String = "1.0",
-  val profile: QodanaProfileConfig = QodanaProfileConfig(),
+  val profile: QodanaProfileYamlConfig = QodanaProfileYamlConfig(),
   val exclude: InspectScopes = emptyList(),
   val include: InspectScopes = emptyList(),
   val disableSanityInspections: Boolean = false,
@@ -24,13 +24,18 @@ data class QodanaYamlConfig(
   val failOnErrorNotification: Boolean = false,
   val maxRuntimeNotifications: Int = 100,
   val coverage: QodanaCoverageYamlConfig = QodanaCoverageYamlConfig(),
+  val onlyDirectory: Path? = null,
+
   // deprecated, but used as anySeverity
-  private val failThreshold: Int? = null,
+  val failThreshold: Int? = null,
   val failureConditions: FailureConditions = FailureConditions(FailureConditions.SeverityThresholds(any = failThreshold)),
   val hardcodedPasswords: HardcodedPasswordsConfig = HardcodedPasswordsConfig(),
 
   // dotnet
   val dotnet: DotNetProjectConfiguration? = null,
+
+  // cpp
+  val cpp: QodanaCppConfig? = null,
 
   // php
   val php: QodanaPhpConfig? = null,
@@ -56,24 +61,34 @@ data class QodanaYamlConfig(
   }
 
   /**
-   * profile path is constructed either from [yamlPath] or from [projectPath], [projectPath] is in priority
+   * profile path is constructed either from [yamlPath] or from [projectPath], [yamlPath] is in priority
    *
    * - Q: why projectPath is used?
-   *   A: because it was implemented like this, and was present in this form (without [yamlPath]) in 2024.3, since 205.1 [yamlPath] is used aswell
+   *   A: because it was implemented like this, and was present in this form (without [yamlPath]) in 2024.3, since 2025.1 [yamlPath] is used aswell
    */
   fun withAbsoluteProfilePath(
     projectPath: Path,
     yamlPath: Path,
   ): QodanaYamlConfig {
-    val profilePath = profile.path
-    if (profilePath.isBlank() || Paths.get(profilePath).isAbsolute) {
-      return this
+    fun String.asAbsolutePath(): String {
+      val profilePath = this.trim()
+      if (profilePath.isBlank() || Paths.get(profilePath).isAbsolute) {
+        return profilePath
+      }
+
+      val absoluteFromProjectPath = projectPath.resolve(profilePath).toAbsolutePath()
+      val absoluteFromYamlPath = yamlPath.parent.resolve(profilePath).toAbsolutePath()
+      val absolutePath = absoluteFromYamlPath.takeIf { it.exists() } ?: absoluteFromProjectPath
+      return absolutePath.pathString
     }
 
-    val absoluteFromProjectPath = projectPath.resolve(profilePath).toAbsolutePath()
-    val absoluteFromYamlPath = yamlPath.parent.resolve(profilePath).toAbsolutePath()
-    val absolutePath = absoluteFromProjectPath.takeIf { it.exists() } ?: absoluteFromYamlPath
+    val profileConfigWithAbsolutePaths = profile.copy(
+      path = profile.path.asAbsolutePath(),
+      base = profile.base.copy(
+        path = profile.base.path.asAbsolutePath(),
+      )
+    )
 
-    return copy(profile = profile.copy(path = absolutePath.pathString))
+    return copy(profile = profileConfigWithAbsolutePaths)
   }
 }

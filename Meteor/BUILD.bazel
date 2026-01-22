@@ -1,15 +1,15 @@
 ### auto-generated section `build intellij.meteor` start
-load("@rules_jvm//:jvm.bzl", "jvm_library", "jvm_resources", "jvm_test")
+load("@rules_jvm//:jvm.bzl", "jvm_library", "resourcegroup")
 
-jvm_resources(
+resourcegroup(
   name = "meteor_resources",
-  files = glob(["compatibilityResources/**/*"]),
+  srcs = glob(["compatibilityResources/**/*"]),
   strip_prefix = "compatibilityResources"
 )
 
-jvm_resources(
+resourcegroup(
   name = "meteor_resources_1",
-  files = glob(["resources/**/*"]),
+  srcs = glob(["resources/**/*"]),
   strip_prefix = "resources"
 )
 
@@ -17,68 +17,76 @@ jvm_library(
   name = "meteor",
   module_name = "intellij.meteor",
   visibility = ["//visibility:public"],
-  srcs = glob(["gen/**/*.kt", "gen/**/*.java", "src/**/*.kt", "src/**/*.java"], allow_empty = True),
+  srcs = glob(["gen/**/*.kt", "gen/**/*.java", "src/**/*.kt", "src/**/*.java", "src/**/*.form"], allow_empty = True),
+  resources = [
+    ":meteor_resources",
+    ":meteor_resources_1",
+  ],
   deps = [
-    "@lib//:gson",
-    "//plugins/JavaScriptLanguage/javascript-frontback-impl",
+    "@community//libraries/gson",
+    "@community//platform/analysis-api:analysis",
+    "@community//platform/core-api:core",
+    "@community//platform/editor-ui-api:editor-ui",
+    "@community//platform/execution-impl",
     "@community//platform/platform-api:ide",
+    "@community//platform/indexing-api:indexing",
+    "@community//jps/model-api:model",
     "@community//platform/lang-api:lang",
     "@community//platform/ide-core-impl",
     "@community//platform/platform-impl:ide-impl",
+    "@community//platform/lang-core",
     "@community//platform/lang-impl",
+    "@community//platform/projectModel-api:projectModel",
     "@community//xml/xml-parser:parser",
     "//plugins/JavaScriptLanguage/javascript-parser",
     "@community//platform/core-impl",
     "@community//platform/xdebugger-api:debugger",
-    "//plugins/JavaScriptDebugger:javascript-debugger",
-    "//plugins/JavaScriptDebugger/backend:javascript-debugger-backend",
-    "//plugins/JavaScriptDebugger/wip/backend:javascript-wip-backend",
-    "//plugins/JavaScriptDebugger/sdk/backend:javascript-debugger-sdk-backend",
-    "//plugins/JavaScriptLanguage:javascript-impl",
+    "//plugins/JavaScriptDebugger/backend",
+    "//plugins/JavaScriptDebugger/wip/backend",
+    "//plugins/JavaScriptLanguage:javascript-backend",
     "@community//xml/impl",
     "//contrib/handlebars",
     "//plugins/JavaScriptLanguage/javascript-psi-impl",
     "//webcore:webide",
-    "//webcore/impl:webide-impl",
+    "//webcore/impl",
     "//plugins/LiveEdit:js-liveEdit",
-    "//plugins/JavaScriptDebugger/ChromeConnector:javascript-chrome-connector",
-    "//plugins/JavaScriptLanguage:javascript",
     "//plugins/fileWatcher",
     "@community//platform/script-debugger/debugger-ui:scriptDebugger-ui",
     "@community//platform/core-ui",
     "@community//platform/platform-util-io:ide-util-io",
     "@community//platform/util/jdom",
-    "@community//platform/script-debugger/backend:scriptDebugger-backend",
-  ],
-  runtime_deps = [
-    ":meteor_resources",
-    ":meteor_resources_1",
+    "@community//xml/xml-psi-api:psi",
+    "@community//platform/script-debugger/backend",
   ]
 )
 
 jvm_library(
   name = "meteor_test_lib",
   visibility = ["//visibility:public"],
-  srcs = glob(["testSrc/**/*.kt", "testSrc/**/*.java"], allow_empty = True),
+  srcs = glob(["testSrc/**/*.kt", "testSrc/**/*.java", "testSrc/**/*.form"], allow_empty = True),
   associates = [":meteor"],
   deps = [
-    "@lib//:gson",
-    "//plugins/JavaScriptLanguage/javascript-frontback-impl",
+    "@community//libraries/gson",
+    "@community//platform/analysis-api:analysis",
+    "@community//platform/core-api:core",
+    "@community//platform/editor-ui-api:editor-ui",
+    "@community//platform/execution-impl",
     "@community//platform/platform-api:ide",
+    "@community//platform/indexing-api:indexing",
+    "@community//jps/model-api:model",
     "@community//platform/lang-api:lang",
     "@community//platform/ide-core-impl",
     "@community//platform/platform-impl:ide-impl",
-    "@community//platform/platform-impl:ide-impl_test_lib",
+    "@community//platform/lang-core",
     "@community//platform/lang-impl",
+    "@community//platform/projectModel-api:projectModel",
     "@community//xml/xml-parser:parser",
     "//plugins/JavaScriptLanguage/javascript-parser",
     "@community//platform/core-impl",
     "@community//platform/xdebugger-api:debugger",
-    "//plugins/JavaScriptDebugger:javascript-debugger",
-    "//plugins/JavaScriptDebugger/backend:javascript-debugger-backend",
-    "//plugins/JavaScriptDebugger/wip/backend:javascript-wip-backend",
-    "//plugins/JavaScriptDebugger/sdk/backend:javascript-debugger-sdk-backend",
-    "//plugins/JavaScriptLanguage:javascript-impl",
+    "//plugins/JavaScriptDebugger/backend",
+    "//plugins/JavaScriptDebugger/wip/backend",
+    "//plugins/JavaScriptLanguage:javascript-backend",
     "@community//xml/impl",
     "@community//platform/testFramework",
     "@community//platform/testFramework:testFramework_test_lib",
@@ -86,11 +94,9 @@ jvm_library(
     "//contrib/handlebars:handlebars_test_lib",
     "//plugins/JavaScriptLanguage/javascript-psi-impl",
     "//webcore:webide",
-    "//webcore/impl:webide-impl",
+    "//webcore/impl",
     "//plugins/LiveEdit:js-liveEdit",
     "//plugins/LiveEdit:js-liveEdit_test_lib",
-    "//plugins/JavaScriptDebugger/ChromeConnector:javascript-chrome-connector",
-    "//plugins/JavaScriptLanguage:javascript",
     "//plugins/JavaScriptLanguage:javascript-tests_test_lib",
     "//plugins/JavaScriptLanguage:javascript-testFramework",
     "//plugins/fileWatcher",
@@ -99,16 +105,17 @@ jvm_library(
     "@community//platform/core-ui",
     "@community//platform/platform-util-io:ide-util-io",
     "@community//platform/util/jdom",
-    "@community//platform/script-debugger/backend:scriptDebugger-backend",
-  ],
-  runtime_deps = [
-    ":meteor_resources",
-    ":meteor_resources_1",
+    "@community//xml/xml-psi-api:psi",
+    "@community//platform/script-debugger/backend",
   ]
 )
+### auto-generated section `build intellij.meteor` end
 
-jvm_test(
+### auto-generated section `test intellij.meteor` start
+load("@community//build:tests-options.bzl", "jps_test")
+
+jps_test(
   name = "meteor_test",
   runtime_deps = [":meteor_test_lib"]
 )
-### auto-generated section `build intellij.meteor` end
+### auto-generated section `test intellij.meteor` end

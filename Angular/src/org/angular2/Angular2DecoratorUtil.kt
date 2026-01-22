@@ -23,6 +23,7 @@ import com.intellij.util.ArrayUtil.contains
 import com.intellij.util.AstLoadingFilter
 import com.intellij.util.asSafely
 import org.angular2.index.TS_CLASS_TOKENS
+import org.angular2.index.getFunctionNameFromIndex
 import org.angular2.lang.Angular2LangUtil
 import org.angular2.lang.Angular2LangUtil.ANGULAR_CORE_PACKAGE
 
@@ -32,11 +33,7 @@ object Angular2DecoratorUtil {
   const val PIPE_DEC: String = "Pipe"
   const val MODULE_DEC: String = "NgModule"
   const val INPUT_DEC: String = "Input"
-  const val INPUT_FUN: String = "input"
   const val OUTPUT_DEC: String = "Output"
-  const val OUTPUT_FUN: String = "output"
-  const val OUTPUT_FROM_OBSERVABLE_FUN: String = "outputFromObservable"
-  const val MODEL_FUN: String = "model"
   const val FORWARD_REF_FUN: String = "forwardRef"
   const val INJECT_FUN: String = "inject"
   const val ATTRIBUTE_DEC: String = "Attribute"
@@ -65,9 +62,11 @@ object Angular2DecoratorUtil {
   const val STYLE_URL_PROP: String = "styleUrl"
   const val STYLES_PROP: String = "styles"
   const val REQUIRED_PROP: String = "required"
+  const val OPTIONAL_PROP: String = "optional"
   const val ALIAS_PROP: String = "alias"
   const val TRANSFORM_PROP: String = "transform"
   const val DIRECTIVE_PROP: String = "directive"
+  const val HOST_ATTRIBUTE_TOKEN_CLASS: String = "HostAttributeToken"
 
   @JvmStatic
   fun isLiteralInNgDecorator(element: PsiElement?, propertyName: String, vararg decoratorNames: String): Boolean {
@@ -119,6 +118,9 @@ object Angular2DecoratorUtil {
     }
     return false
   }
+
+  fun isForwardRefCall(element: PsiElement): Boolean =
+    element is JSCallExpression && getFunctionNameFromIndex(element) == FORWARD_REF_FUN
 
   /**
    * Returns null for all literals other than string, supports string concatenation.
@@ -201,7 +203,6 @@ object Angular2DecoratorUtil {
     val decoratorName = decorator.decoratorName
     return (decoratorName != null
             && contains(decoratorName, *names)
-            && (decoratorName != DIRECTIVE_DEC || getObjectLiteralInitializer(decorator) != null)
             && (allowAbstractClasses || getClassForDecoratorElement(decorator)?.attributeList?.hasModifier(JSAttributeList.ModifierType.ABSTRACT) != true)
            )
            && Angular2LangUtil.isAngular2Context(decorator)
@@ -233,15 +234,16 @@ object Angular2DecoratorUtil {
       ?.let { isHostBinding(it) } == true
 
   fun isAngularEntityInitializerProperty(property: JSProperty, allowAbstractClasses: Boolean, vararg names: String): Boolean =
-    property.parent?.asSafely<JSObjectLiteralExpression>()
-      ?.parent?.asSafely<JSArgumentList>()
-      ?.parent?.asSafely<JSCallExpression>()
-      ?.parent?.asSafely<ES6Decorator>()
+    property.context?.asSafely<JSObjectLiteralExpression>()
+      ?.context?.let {
+        if (it is JSArgumentList) it.context else it
+      }?.asSafely<JSCallExpression>()
+      ?.context?.asSafely<ES6Decorator>()
       ?.let { isAngularEntityDecorator(it, allowAbstractClasses, *names) } == true
 
   fun isHostBinding(property: JSProperty): Boolean =
-    property.parent?.asSafely<JSObjectLiteralExpression>()
-      ?.parent?.asSafely<JSProperty>()
+    property.context?.asSafely<JSObjectLiteralExpression>()
+      ?.context?.asSafely<JSProperty>()
       ?.takeIf { it.name == HOST_PROP }
       ?.let { isAngularEntityInitializerProperty(it, true, COMPONENT_DEC, DIRECTIVE_DEC) } == true
 

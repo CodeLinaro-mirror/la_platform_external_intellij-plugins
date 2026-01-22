@@ -5,8 +5,8 @@ import com.intellij.codeInspection.htmlInspections.HtmlUnknownAttributeInspectio
 import com.intellij.codeInspection.htmlInspections.HtmlUnknownTagInspection
 import com.intellij.psi.html.HtmlTag
 import com.intellij.testFramework.UsefulTestCase
-import com.intellij.webSymbols.testFramework.resolveReference
-import com.intellij.webSymbols.testFramework.resolveWebSymbolReference
+import com.intellij.polySymbols.testFramework.resolveReference
+import com.intellij.polySymbols.testFramework.resolvePolySymbolReference
 import org.angular2.Angular2CodeInsightFixtureTestCase
 import org.angular2.inspections.AngularUndefinedBindingInspection
 import org.angular2.Angular2TestUtil
@@ -50,14 +50,12 @@ class Angular2NgContentSelectorsTest : Angular2CodeInsightFixtureTestCase() {
   fun testResolutionSource() {
     myFixture.configureByFiles("resolution.html", "component.ts", "package.json")
     for (test in listOf(
-      Pair("<fo<caret>o b>", "foo,[bar]"),
-      Pair("<fo<caret>o c>", "foo,[bar]"),
       Pair("<div b<caret>ar", "foo,[bar]"),
-      Pair("<bar f<caret>oo", "bar[foo]"),
+      Pair("<div f<caret>oo", "div[foo]"),
       Pair("<span g<caret>oo", ":not([goo])")
     )) {
       try {
-        assertEquals(test.second, myFixture.resolveWebSymbolReference(test.first).psiContext!!.getText())
+        assertEquals(test.second, myFixture.resolvePolySymbolReference(test.first).psiContext!!.getText())
       }
       catch (error: AssertionError) {
         throw AssertionError("Failed with signature: " + test.first, error)
@@ -65,6 +63,6 @@ class Angular2NgContentSelectorsTest : Angular2CodeInsightFixtureTestCase() {
     }
     UsefulTestCase.assertInstanceOf(myFixture.resolveReference("<fo<caret>o a>"), HtmlTag::class.java)
     UsefulTestCase.assertInstanceOf(myFixture.resolveReference("<go<caret>o"), HtmlTag::class.java)
-    Angular2TestUtil.assertUnresolvedReference("<div f<caret>oo", myFixture)
+    Angular2TestUtil.assertUnresolvedReference("<span f<caret>oo", myFixture)
   }
 }

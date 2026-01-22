@@ -2,28 +2,32 @@ package org.angular2.web.scopes
 
 import com.intellij.model.Pointer
 import com.intellij.model.Pointer.hardPointer
-import com.intellij.util.containers.Stack
-import com.intellij.webSymbols.*
-import com.intellij.webSymbols.WebSymbol.Companion.JS_PROPERTIES
-import com.intellij.webSymbols.WebSymbol.Companion.JS_SYMBOLS
-import com.intellij.webSymbols.query.WebSymbolsListSymbolsQueryParams
-import com.intellij.webSymbols.query.WebSymbolsNameMatchQueryParams
-import com.intellij.webSymbols.utils.ReferencingWebSymbol
+import com.intellij.polySymbols.PolySymbol
+import com.intellij.polySymbols.PolySymbolOrigin
+import com.intellij.polySymbols.PolySymbolQualifiedKind
+import com.intellij.polySymbols.PolySymbolQualifiedName
+import com.intellij.polySymbols.js.JS_PROPERTIES
+import com.intellij.polySymbols.js.JS_SYMBOLS
+import com.intellij.polySymbols.query.PolySymbolListSymbolsQueryParams
+import com.intellij.polySymbols.query.PolySymbolNameMatchQueryParams
+import com.intellij.polySymbols.query.PolySymbolQueryStack
+import com.intellij.polySymbols.query.PolySymbolScope
+import com.intellij.polySymbols.utils.ReferencingPolySymbol
 import org.angular2.web.NG_TEMPLATE_BINDINGS
 import org.angular2.web.NG_TEMPLATE_BINDING_KEYWORDS
 
-object TemplateBindingKeywordsScope : WebSymbolsScope {
+object TemplateBindingKeywordsScope : PolySymbolScope {
 
-  private val KEYWORDS_REF_FOR_JS_SYMBOLS = ReferencingWebSymbol.create(
-    JS_SYMBOLS, "keywords", WebSymbolOrigin.empty(), NG_TEMPLATE_BINDING_KEYWORDS)
+  private val KEYWORDS_REF_FOR_JS_SYMBOLS = ReferencingPolySymbol.create(
+    JS_SYMBOLS, "Angular template binding keyword", PolySymbolOrigin.empty(), NG_TEMPLATE_BINDING_KEYWORDS)
 
-  private val KEYWORDS_REF_FOR_JS_PROPERTIES = ReferencingWebSymbol.create(
-    JS_PROPERTIES, "keywords", WebSymbolOrigin.empty(), NG_TEMPLATE_BINDING_KEYWORDS)
+  private val KEYWORDS_REF_FOR_JS_PROPERTIES = ReferencingPolySymbol.create(
+    JS_PROPERTIES, "Angular template binding keyword", PolySymbolOrigin.empty(), NG_TEMPLATE_BINDING_KEYWORDS)
 
-  private val KEYWORDS_REF_FOR_NG_TEMPLATE_BINDINGS = ReferencingWebSymbol.create(
-    NG_TEMPLATE_BINDINGS, "keywords", WebSymbolOrigin.empty(), NG_TEMPLATE_BINDING_KEYWORDS)
+  private val KEYWORDS_REF_FOR_NG_TEMPLATE_BINDINGS = ReferencingPolySymbol.create(
+    NG_TEMPLATE_BINDINGS, "Angular template binding keyword", PolySymbolOrigin.empty(), NG_TEMPLATE_BINDING_KEYWORDS)
 
-  override fun getSymbols(qualifiedKind: WebSymbolQualifiedKind, params: WebSymbolsListSymbolsQueryParams, scope: Stack<WebSymbolsScope>): List<WebSymbolsScope> =
+  override fun getSymbols(qualifiedKind: PolySymbolQualifiedKind, params: PolySymbolListSymbolsQueryParams, stack: PolySymbolQueryStack): List<PolySymbol> =
     when (qualifiedKind) {
       JS_SYMBOLS -> listOf(KEYWORDS_REF_FOR_JS_SYMBOLS)
       NG_TEMPLATE_BINDINGS -> listOf(KEYWORDS_REF_FOR_NG_TEMPLATE_BINDINGS)
@@ -31,10 +35,10 @@ object TemplateBindingKeywordsScope : WebSymbolsScope {
       else -> emptyList()
     }
 
-  override fun getMatchingSymbols(qualifiedName: WebSymbolQualifiedName, params: WebSymbolsNameMatchQueryParams, scope: Stack<WebSymbolsScope>): List<WebSymbol> =
+  override fun getMatchingSymbols(qualifiedName: PolySymbolQualifiedName, params: PolySymbolNameMatchQueryParams, stack: PolySymbolQueryStack): List<PolySymbol> =
     emptyList()
 
-  override fun createPointer(): Pointer<out WebSymbolsScope> =
+  override fun createPointer(): Pointer<out PolySymbolScope> =
     hardPointer(this)
 
   override fun getModificationCount(): Long =

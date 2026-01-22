@@ -1,19 +1,23 @@
 package org.jetbrains.qodana.jvm.kotlin
 
+import com.intellij.openapi.application.PluginPathManager
 import com.intellij.testFramework.TestDataPath
 import org.jetbrains.qodana.staticAnalysis.QodanaTestCase.Companion.runTest
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaProfileConfig
-import org.jetbrains.qodana.staticAnalysis.inspections.runner.QodanaRunnerTestCase
+import org.jetbrains.qodana.staticAnalysis.testFramework.QodanaRunnerTestCase
 import org.junit.Test
+import java.nio.file.Path
+import java.nio.file.Paths
 
-@TestDataPath("/QodanaSanityInspectionTagsTest")
+@TestDataPath($$"$CONTENT_ROOT/test-data/QodanaSanityInspectionTagsTest")
 class QodanaSanityInspectionTagsTest : QodanaRunnerTestCase() {
+  override val testData: Path = Paths.get(PluginPathManager.getPluginHomePath("qodana"), "jvm", "kotlin", "test-data")
 
   @Test
   fun `testUnresolved imports`(): Unit = runTest {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:QodanaSanity"),
+        profile = QodanaProfileConfig.named("qodana.single:QodanaSanity"),
         fileSuspendThreshold = Int.MAX_VALUE,
         moduleSuspendThreshold = Int.MAX_VALUE,
         projectSuspendThreshold = Int.MAX_VALUE
@@ -27,7 +31,7 @@ class QodanaSanityInspectionTagsTest : QodanaRunnerTestCase() {
   fun `testUnresolved types`(): Unit = runTest {
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:QodanaSanity"),
+        profile = QodanaProfileConfig.named("qodana.single:QodanaSanity"),
         fileSuspendThreshold = Int.MAX_VALUE,
         moduleSuspendThreshold = Int.MAX_VALUE,
         projectSuspendThreshold = Int.MAX_VALUE

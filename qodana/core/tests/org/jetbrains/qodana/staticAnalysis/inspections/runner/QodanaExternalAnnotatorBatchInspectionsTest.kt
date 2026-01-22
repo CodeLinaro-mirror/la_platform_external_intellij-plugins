@@ -8,6 +8,7 @@ import com.intellij.psi.JavaRecursiveElementVisitor
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiMethod
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaProfileConfig
+import org.jetbrains.qodana.staticAnalysis.testFramework.QodanaRunnerTestCase
 import org.junit.Test
 
 class QodanaExternalAnnotatorBatchInspectionsTest : QodanaRunnerTestCase() {
@@ -16,7 +17,7 @@ class QodanaExternalAnnotatorBatchInspectionsTest : QodanaRunnerTestCase() {
     registerTool(LocalTestTool)
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:${LocalTestTool.shortName}"),
+        profile = QodanaProfileConfig.named("qodana.single:${LocalTestTool.shortName}"),
       )
     }
 

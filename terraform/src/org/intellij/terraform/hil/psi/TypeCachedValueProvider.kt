@@ -1,4 +1,4 @@
-// Copyright 2000-2023 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package org.intellij.terraform.hil.psi
 
 import com.intellij.openapi.diagnostic.Logger
@@ -18,21 +18,21 @@ import org.intellij.terraform.hil.patterns.HILPatterns
 import org.intellij.terraform.hil.psi.impl.getHCLHost
 import java.util.*
 
-class TypeCachedValueProvider private constructor(private val e: BaseExpression) : CachedValueProvider<Type?> {
+class TypeCachedValueProvider private constructor(private val e: BaseExpression) : CachedValueProvider<HclType?> {
 
   companion object {
-    fun getType(e: BaseExpression): Type? {
+    fun getType(e: BaseExpression): HclType? {
       return CachedValuesManager.getCachedValue(e, TypeCachedValueProvider(e))
     }
 
     private val LOG = Logger.getInstance(TypeCachedValueProvider::class.java)
 
-    private fun doGetType(e: ParenthesizedExpression<*>): Type? {
+    private fun doGetType(e: ParenthesizedExpression<*>): HclType? {
       val expression = e.expression ?: return Types.Any
       return expression.getType()
     }
 
-    private fun doGetType(e: LiteralExpression): Type? {
+    private fun doGetType(e: LiteralExpression): HclType? {
       return when (e) {
         is ILLiteralExpression -> when {
           e.doubleQuotedString != null -> Types.String
@@ -51,15 +51,15 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
     }
 
     private val UnaryNumberOps = TokenSet.create(
-        HILElementTypes.OP_PLUS, HILElementTypes.OP_MINUS,
-        HCLElementTypes.OP_PLUS, HCLElementTypes.OP_MINUS
+      HILElementTypes.OP_PLUS, HILElementTypes.OP_MINUS,
+      HCLElementTypes.OP_PLUS, HCLElementTypes.OP_MINUS
     )
     private val UnaryBooleanOps = TokenSet.create(
-        HILElementTypes.OP_NOT,
-        HCLElementTypes.OP_NOT
+      HILElementTypes.OP_NOT,
+      HCLElementTypes.OP_NOT
     )
 
-    private fun doGetType(e: UnaryExpression<*>): Type? {
+    private fun doGetType(e: UnaryExpression<*>): HclType? {
       return when (val sign = e.operationSign) {
         in UnaryNumberOps -> Types.Number
         in UnaryBooleanOps -> Types.Boolean
@@ -71,17 +71,17 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
     }
 
     private val BinaryNumberOps = TokenSet.create(
-        HILElementTypes.IL_BINARY_ADDITION_EXPRESSION, HILElementTypes.IL_BINARY_MULTIPLY_EXPRESSION,
-        HCLElementTypes.BINARY_ADDITION_EXPRESSION, HCLElementTypes.BINARY_MULTIPLY_EXPRESSION
+      HILElementTypes.IL_BINARY_ADDITION_EXPRESSION, HILElementTypes.IL_BINARY_MULTIPLY_EXPRESSION,
+      HCLElementTypes.BINARY_ADDITION_EXPRESSION, HCLElementTypes.BINARY_MULTIPLY_EXPRESSION
     )
     private val BinaryBooleanOps = TokenSet.create(
-        HILElementTypes.IL_BINARY_RELATIONAL_EXPRESSION, HILElementTypes.IL_BINARY_EQUALITY_EXPRESSION,
-        HILElementTypes.IL_BINARY_AND_EXPRESSION, HILElementTypes.IL_BINARY_OR_EXPRESSION,
-        HCLElementTypes.BINARY_RELATIONAL_EXPRESSION, HCLElementTypes.BINARY_EQUALITY_EXPRESSION,
-        HCLElementTypes.BINARY_AND_EXPRESSION, HCLElementTypes.BINARY_OR_EXPRESSION
+      HILElementTypes.IL_BINARY_RELATIONAL_EXPRESSION, HILElementTypes.IL_BINARY_EQUALITY_EXPRESSION,
+      HILElementTypes.IL_BINARY_AND_EXPRESSION, HILElementTypes.IL_BINARY_OR_EXPRESSION,
+      HCLElementTypes.BINARY_RELATIONAL_EXPRESSION, HCLElementTypes.BINARY_EQUALITY_EXPRESSION,
+      HCLElementTypes.BINARY_AND_EXPRESSION, HCLElementTypes.BINARY_OR_EXPRESSION
     )
 
-    private fun doGetType(e: BinaryExpression<*>): Type? {
+    private fun doGetType(e: BinaryExpression<*>): HclType? {
       return when (val et = e.node.elementType) {
         in BinaryNumberOps -> Types.Number
         in BinaryBooleanOps -> Types.Boolean
@@ -92,7 +92,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       }
     }
 
-    private fun doGetType(e: ConditionalExpression<*>): Type? {
+    private fun doGetType(e: ConditionalExpression<*>): HclType? {
       val first = e.then
       val second = e.otherwise
       val l = first.getType()
@@ -109,7 +109,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       return l
     }
 
-    private fun doGetType(e: CollectionExpression<*>): Type? {
+    private fun doGetType(e: CollectionExpression<*>): HclType? {
       return when (e) {
         is ParameterList<*> -> doGetType(e)
         is HCLArray, is ILArray -> {
@@ -121,7 +121,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
           }
         }
         is HCLObject -> {
-          val result: MutableMap<String, Type?> = TreeMap()
+          val result: MutableMap<String, HclType?> = TreeMap()
           // TODO: Consider using TF model instead
           for (prop in e.propertyList) {
             result[prop.name] = prop.value.getType()
@@ -132,7 +132,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
           ObjectType(result)
         }
         is ILObject -> {
-          val result: MutableMap<String, Type?> = TreeMap()
+          val result: MutableMap<String, HclType?> = TreeMap()
           // TODO: Consider using TF model instead
           for (prop in e.propertyList) {
             result[prop.name] = prop.value.getType()
@@ -146,12 +146,12 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       }
     }
 
-    private fun doGetType(e: ParameterList<*>): Type? {
+    private fun doGetType(e: ParameterList<*>): HclType? {
       LOG.error("#getType should not be called for ILParameterList", (e as PsiElement).text)
       return null
     }
 
-    private fun doGetType(e: SelectExpression<*>): Type? {
+    private fun doGetType(e: SelectExpression<*>): HclType? {
       // TODO: Implement
       // Possible cases:
       // * for variable reference
@@ -209,7 +209,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
               return module.findLocal(name)?.second?.value?.getType() ?: Types.Any
             }
             "module" -> {
-              val modules = module.findModules(name).mapNotNull { Module.getAsModuleBlock(it) }
+              val modules = module.getDefinedModules(name).mapNotNull { Module.getAsModuleBlock(it) }
               if (modules.isNotEmpty()) {
                 val mod = modules.first()
                 return mod.getType()
@@ -228,10 +228,11 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
             if (references.isNotEmpty()) {
               // e.g. for variable reference of dynamic block identifier
               LOG.warn("Element: ${e.text} From-References: $references")
-            } else {
+            }
+            else {
               // TODO: Support not only resources
               // TODO: Add properties defined in block as well
-              val block = module.findResources(from.name, name).firstOrNull() ?: return Types.Invalid
+              val block = module.getDefinedResources(from.name, name).firstOrNull() ?: return Types.Invalid
               val blockType = TfModelHelper.getBlockType(block)
               return blockType ?: Types.Invalid
             }
@@ -241,7 +242,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
             val from = (e.from as SelectExpression<*>).field as? Identifier ?: return Types.Invalid
             val module = e.getHCLHost()?.getTerraformModule() ?: return Types.Invalid
 
-            val block = module.findDataSource(from.name, name).firstOrNull() ?: return Types.Invalid
+            val block = module.getDefinedDataSources(from.name, name).firstOrNull() ?: return Types.Invalid
             val blockType = TfModelHelper.getBlockType(block)
             return blockType ?: Types.Invalid
           }
@@ -275,7 +276,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       return Types.Any
     }
 
-    private fun selectFromMapType(fromType: Type?, name: String?): Type? {
+    private fun selectFromMapType(fromType: HclType?, name: String?): HclType? {
       if (fromType is ObjectType) {
         val elements = fromType.elements ?: return Types.Any
         return elements[name] ?: Types.Invalid
@@ -294,21 +295,30 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       return false
     }
 
-    private fun doGetType(e: MethodCallExpression<*>): Type? {
+    private fun doGetType(e: MethodCallExpression<*>): HclType? {
       if (e.isInTerraformFile()) {
         return FunctionsReturnTypeHelper.getType(e)
       }
       return Types.Any
     }
 
-    private fun doGetType(e: HCLForExpression): Type? {
+    private fun doGetType(e: ProviderDefinedFunction<*>): HclType? {
+      val providerName = e.provider.getNameOrText()
+      val functionName = e.function.getNameOrText()
+
+      val model = TypeModelProvider.getModel(e)
+      return model.getProviderFunction(providerName, functionName)?.returnType ?: return Types.Any
+    }
+
+    private fun doGetType(e: HCLForExpression): HclType? {
       return when (e) {
         is HCLForObjectExpression -> {
           val valueType = e.value.getType() ?: Types.Any
           // Using MapType instead of ObjectType as it'simpossible to determine key names without evaluation
           if (e.isGrouping) {
             MapType(ListType(valueType))
-          } else {
+          }
+          else {
             MapType(valueType)
           }
         }
@@ -322,7 +332,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       }
     }
 
-    private fun doGetType(e: Identifier): Type? {
+    private fun doGetType(e: Identifier): HclType? {
       // TODO: Implement
       // Possible cases:
       // * dynamic block iterator
@@ -342,7 +352,8 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
             is ObjectType -> getCommonSupertype(containerType.elements?.values ?: emptyList()) ?: Types.Any
             else -> null
           }
-        } else {
+        }
+        else {
           // Array index or Object key
           when {
             isListType(containerType) -> Types.Number
@@ -362,7 +373,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
   }
 
 
-  override fun compute(): CachedValueProvider.Result<Type?>? {
+  override fun compute(): CachedValueProvider.Result<HclType?>? {
     return when (e) {
       is ParenthesizedExpression<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
       is LiteralExpression -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
@@ -370,6 +381,7 @@ class TypeCachedValueProvider private constructor(private val e: BaseExpression)
       is BinaryExpression<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
       is ConditionalExpression<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
       is SelectExpression<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
+      is ProviderDefinedFunction<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
       is MethodCallExpression<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
       is ParameterList<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }
       is CollectionExpression<*> -> doGetType(e)?.let { CachedValueProvider.Result.create(it, e) }

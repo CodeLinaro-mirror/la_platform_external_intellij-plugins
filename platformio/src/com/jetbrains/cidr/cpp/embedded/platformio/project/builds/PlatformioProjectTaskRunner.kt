@@ -6,19 +6,24 @@ import com.intellij.build.events.MessageEvent
 import com.intellij.build.progress.BuildProgress
 import com.intellij.build.progress.BuildProgressDescriptor
 import com.intellij.execution.process.*
-import com.intellij.ide.impl.isTrusted
+import com.intellij.ide.trustedProjects.TrustedProjects
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.writeIntentReadAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.components.serviceAsync
 import com.intellij.openapi.externalSystem.util.ExternalSystemApiUtil
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectModelExternalSource
+import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Key
+import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.task.*
 import com.jetbrains.cidr.cpp.embedded.platformio.ClionEmbeddedPlatformioBundle
+import com.jetbrains.cidr.cpp.embedded.platformio.PlatformioService
 import com.jetbrains.cidr.cpp.embedded.platformio.project.ID
 import com.jetbrains.cidr.cpp.embedded.platformio.project.LOG
 import com.jetbrains.cidr.cpp.embedded.platformio.project.PlatformioCliBuilder
@@ -36,13 +41,13 @@ import org.jetbrains.concurrency.AsyncPromise
 import org.jetbrains.concurrency.Promise
 import java.nio.file.Path
 
-const val EXECUTION_TIMEOUT_MS = 10 * 3600 * 1000 /*10 hrs*/
+const val EXECUTION_TIMEOUT_MS: Int = 10 * 3600 * 1000 /*10 hrs*/
 
 class PlatformioProjectTaskRunner : CidrProjectTaskRunner() {
   override val buildSystemId: String = ID.id
   override fun canRun(project: Project, projectTask: ProjectTask): Boolean {
     return project.service<PlatformioWorkspace>().isInitialized
-           && project.isTrusted() && canRun(projectTask)
+           && TrustedProjects.isProjectTrusted(project) && canRun(projectTask)
   }
 
   override fun canRun(task: ProjectTask): Boolean {
@@ -111,7 +116,7 @@ class PlatformioTaskRunner : CidrTaskRunner {
       })
 
       val indicator = EmptyProgressIndicator()
-      val buildDescriptor = PlatformioBuildDescriptor(project, title, basePath, processHandler, indicator, buildProgress)
+      val buildDescriptor = PlatformioBuildDescriptor(project, title, basePath, processHandler, indicator)
 
       buildProgress.start(buildDescriptor)
       withContext(Dispatchers.EDT) {
@@ -135,6 +140,7 @@ class PlatformioTaskRunner : CidrTaskRunner {
     catch (e: ProcessCanceledException) {
       buildProgress.fail()
       promise.setResult(TaskRunnerResults.ABORTED)
+      throw e
     }
     catch (e: ProcessNotCreatedException) {
       LOG.warn(e)
@@ -147,6 +153,14 @@ class PlatformioTaskRunner : CidrTaskRunner {
                             MessageEvent.Kind.ERROR,
                             null)
       fail(buildProgress, promise)
+    }
+    finally {
+      val vfs = LocalFileSystem.getInstance()
+      val toRefresh = mutableListOf<VirtualFile>()
+      val buildDir = project.serviceAsync<PlatformioService>().buildDirectory ?.let { vfs.findFileByNioFile(it) }
+      if (buildDir != null) { toRefresh.add(buildDir) }
+      toRefresh.addAll(project.serviceAsync<ProjectRootManager>().contentRoots)
+      vfs.refreshFiles(toRefresh, true, true, null)
     }
     return promise
   }

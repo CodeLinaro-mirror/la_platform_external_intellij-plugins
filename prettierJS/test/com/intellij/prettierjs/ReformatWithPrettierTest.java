@@ -7,40 +7,20 @@ import com.intellij.javascript.nodejs.util.NodePackageRef;
 import com.intellij.lang.javascript.JSTestUtils;
 import com.intellij.lang.javascript.buildTools.npm.PackageJsonUtil;
 import com.intellij.lang.javascript.linter.ActionsOnSaveTestUtil;
-import com.intellij.lang.javascript.linter.JSExternalToolIntegrationTest;
 import com.intellij.lang.javascript.nodejs.library.yarn.AbstractYarnPnpIntegrationTest;
 import com.intellij.openapi.actionSystem.IdeActions;
-import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
-import com.intellij.openapi.project.Project;
-import com.intellij.openapi.util.Condition;
 import com.intellij.openapi.util.text.StringUtil;
 import com.intellij.openapi.vfs.VfsUtilCore;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.intellij.openapi.vfs.newvfs.impl.VfsRootAccess;
 import com.intellij.util.LineSeparator;
-import com.intellij.util.ThrowableRunnable;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.junit.Assert;
 
 import java.io.IOException;
 
-public class ReformatWithPrettierTest extends JSExternalToolIntegrationTest {
-
-  @Override
-  protected String getMainPackageName() {
-    return PrettierUtil.PACKAGE_NAME;
-  }
-
-  @Override
-  protected void setUp() throws Exception {
-    super.setUp();
-    myFixture.setTestDataPath(PrettierJSTestUtil.getTestDataPath() + "reformat");
-    PrettierConfiguration.getInstance(getProject())
-      .withLinterPackage(NodePackageRef.create(getNodePackage()))
-      .getState().configurationMode = PrettierConfiguration.ConfigurationMode.MANUAL;
-  }
+public class ReformatWithPrettierTest extends ReformatWithPrettierBaseTest {
 
   public void testWithoutConfig() {
     doReformatFile("js");
@@ -266,6 +246,24 @@ public class ReformatWithPrettierTest extends JSExternalToolIntegrationTest {
     });
   }
 
+  public void testMonorepoWithIndirectDependencyOnSave() {
+    configureRunOnSave(() -> {
+      var actionId = "SaveDocument";
+
+      //file in the root without prettier
+      doTestSaveAction(actionId, "");
+
+      //package with an indirect dependecy prettier in subfolder
+      doTestSaveAction(actionId, "package-a/");
+
+      //package with prettier in subfolder
+      doTestSaveAction(actionId, "package-b/");
+
+      //package with prettier config in subfolder
+      doTestSaveAction(actionId, "package-c/");
+    });
+  }
+
   public void testMonorepoSubDirOnSaveManualWithoutScope() {
     configureFormatFilesOutsideDependencyScope(true, () -> {
       var actionId = "SaveDocument";
@@ -340,8 +338,76 @@ public class ReformatWithPrettierTest extends JSExternalToolIntegrationTest {
     myFixture.checkResultByFile(dirName + "/toReformat_after_1.js");
   }
 
+  public void testPatchApplied() {
+    configureRunOnSave(() -> {
+      var actionId = "SaveDocument";
+      doTestSaveAction(actionId, "first/");
+      doTestSaveAction(actionId, "second/");
+    });
+  }
+
+  public void testPatchAppliedDeletion() {
+    doReformatFile("js");
+  }
+
+  public void testPatchAppliedEndline() {
+    doReformatFile("js");
+  }
+
+  public void testCaretPosition() {
+    configureRunOnSave(() -> {
+      var actionId = "SaveDocument";
+      doTestSaveAction(actionId, "");
+    });
+  }
+
+  public void testCrlfCaretPosition() {
+    configureRunOnSave(() -> {
+      var actionId = "SaveDocument";
+      doTestSaveAction(actionId, "", () -> {
+        JSTestUtils.ensureLineSeparators(myFixture.getFile(), LineSeparator.CRLF);
+      });
+    });
+  }
+
+  public void testCaretPositionReformat() {
+    configureRunOnReformat(() -> doTestEditorReformat(""));
+  }
+
+  public void testCaretPositionReformatParenthesis() {
+    configureRunOnReformat(() -> doTestEditorReformat(""));
+  }
+
+  public void testCrlfCaretPositionReformat() {
+    configureRunOnReformat(() -> {
+      doTestEditorReformat("", () -> {
+        JSTestUtils.ensureLineSeparators(myFixture.getFile(), LineSeparator.CRLF);
+      });
+    });
+  }
+
+  public void testCaretPositionReformatSvelte() {
+    doReformatFile("toReformat", "svelte", () -> {
+      performNpmInstallForPackageJson("package.json");
+    });
+  }
+
+  public void testCaretPositionEndFileReformat() {
+    configureRunOnReformat(() -> doTestEditorReformat(""));
+  }
+
   public void testCommentAfterImports() {
     configureRunOnReformat(() -> doTestEditorReformat(""));
+  }
+
+  public void testCommentAfterStatement() {
+    configureRunOnReformat(() -> doTestEditorReformat(""));
+  }
+
+  public void testGracefulFallbackForFormatWithCursorFailure() {
+    doReformatFile("toReformat", "html", () -> {
+      performNpmInstallForPackageJson("package.json");
+    });
   }
 
   public void testRangeInVue() {
@@ -362,54 +428,6 @@ public class ReformatWithPrettierTest extends JSExternalToolIntegrationTest {
     NodePackage readYarnPrettierPkg = configuration.getPackage(null);
     assertInstanceOf(readYarnPrettierPkg, YarnPnpNodePackage.class);
     assertEquals("yarn:package.json:prettier", readYarnPrettierPkg.getSystemIndependentPath());
-  }
-
-  private void doReformatFile(final String extension) {
-    doReformatFile("toReformat", extension);
-  }
-
-  private void doReformatFile(final String fileNamePrefix, final String extension) {
-    doReformatFile(fileNamePrefix, extension, null);
-  }
-
-  private <T extends Throwable> void doReformatFile(final String fileNamePrefix,
-                                                    final String extension,
-                                                    @Nullable ThrowableRunnable<T> configureFixture) throws T {
-    String dirName = getTestName(true);
-    myFixture.copyDirectoryToProject(dirName, "");
-    String extensionWithDot = StringUtil.isEmpty(extension) ? "" : "." + extension;
-    myFixture.configureFromExistingVirtualFile(myFixture.findFileInTempDir(fileNamePrefix + extensionWithDot));
-    if (configureFixture != null) {
-      configureFixture.run();
-    }
-    runReformatAction();
-    myFixture.checkResultByFile(dirName + "/" + fileNamePrefix + "_after" + extensionWithDot);
-  }
-
-  private void runReformatAction() {
-    myFixture.testAction(new ReformatWithPrettierAction((new PrettierUtil.ErrorHandler() {
-      @Override
-      public void showError(@NotNull Project project, @Nullable Editor editor,
-                            @NotNull String text, @Nullable Runnable onLinkClick) {
-        throw new RuntimeException(text);
-      }
-
-      @Override
-      public void showErrorWithDetails(@NotNull Project project, @Nullable Editor editor,
-                                       @NotNull String text, @NotNull String details) {
-        throw new RuntimeException(text + " " + details);
-      }
-    })));
-  }
-
-  private static void assertError(Condition<String> checkException, Runnable runnable) {
-    try {
-      runnable.run();
-      Assert.fail("Expected exception but was none");
-    }
-    catch (Exception e) {
-      Assert.assertTrue("Expected condition to be valid for exception: " + e.getMessage(), checkException.value(e.getMessage()));
-    }
   }
 
   private void configureRunOnReformat(Runnable runnable) {
@@ -484,15 +502,29 @@ public class ReformatWithPrettierTest extends JSExternalToolIntegrationTest {
   }
 
   private void doTestEditorReformat(@NotNull String subDir) {
+    doTestEditorReformat(subDir, null);
+  }
+
+  private void doTestEditorReformat(@NotNull String subDir, @Nullable Runnable configureFile) {
     String dirName = getTestName(true);
     myFixture.configureFromTempProjectFile(subDir + "toReformat.js");
+    if (configureFile != null) {
+      configureFile.run();
+    }
     myFixture.performEditorAction(IdeActions.ACTION_EDITOR_REFORMAT);
     myFixture.checkResultByFile(dirName + "/" + subDir + "toReformat_after.js");
   }
 
   private void doTestSaveAction(@NotNull String actionId, @NotNull String subDir) {
+    doTestSaveAction(actionId, subDir, null);
+  }
+
+  private void doTestSaveAction(@NotNull String actionId, @NotNull String subDir, @Nullable Runnable configureFile) {
     String dirName = getTestName(true);
     myFixture.configureFromTempProjectFile(subDir + "toReformat.js");
+    if (configureFile != null) {
+      configureFile.run();
+    }
     myFixture.type(' ');
     myFixture.performEditorAction(actionId);
     ActionsOnSaveTestUtil.waitForActionsOnSaveToFinish(myFixture.getProject());

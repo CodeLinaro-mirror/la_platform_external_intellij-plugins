@@ -1,40 +1,40 @@
 package org.angular2.lang.expr.service.tcb
 
-import com.intellij.lang.ecmascript6.psi.ES6ExportDefaultAssignment
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.lang.javascript.evaluation.JSTypeEvaluationLocationProvider.withTypeEvaluationLocation
-import com.intellij.lang.javascript.psi.JSElementVisitor
+import com.intellij.lang.javascript.psi.JSCallExpression
+import com.intellij.lang.javascript.psi.JSRecursiveWalkingElementVisitor
+import com.intellij.lang.javascript.psi.JSStatement
 import com.intellij.lang.javascript.psi.ecma6.TypeScriptClass
+import com.intellij.lang.javascript.psi.impl.JSFileImpl
 import com.intellij.lang.javascript.service.withServiceTraceSpan
 import com.intellij.lang.typescript.compiler.TypeScriptCompilerConfigUtil
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.DumbService
-import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
-import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiManager
-import com.intellij.psi.util.CachedValueProvider
-import com.intellij.psi.util.CachedValuesManager
-import com.intellij.psi.util.PsiModificationTracker
+import com.intellij.psi.util.*
 import com.intellij.util.SmartList
 import com.intellij.util.containers.MultiMap
 import org.angular2.Angular2DecoratorUtil
 import org.angular2.entities.Angular2Directive
 import org.angular2.entities.Angular2EntitiesProvider
-import org.angular2.lang.html.Angular2HtmlDialect
+import org.angular2.index.getFunctionNameFromIndex
 import org.angular2.lang.expr.service.tcb.Angular2TemplateTranspiler.SourceMapping
 import org.angular2.lang.expr.service.tcb.Angular2TemplateTranspiler.SourceMappingFlag
 import org.angular2.lang.expr.service.tcb.Angular2TemplateTranspiler.TranspiledCode
+import org.angular2.lang.expr.service.tcb.Angular2TemplateTranspiler.TranspiledCreateComponentBindings
 import org.angular2.lang.expr.service.tcb.Angular2TemplateTranspiler.TranspiledHostBindings
 import org.angular2.lang.expr.service.tcb.Angular2TemplateTranspiler.TranspiledTemplate
+import org.angular2.lang.html.Angular2HtmlDialect
+import org.angular2.web.scopes.CREATE_COMPONENT_FUN
 import java.util.*
 
 object Angular2TranspiledDirectiveFileBuilder {
 
   private val mappingsComparator: Comparator<SourceMapping> =
-    Comparator.comparingInt<SourceMapping?> { it.sourceOffset }.thenComparingInt { it.sourceLength }
+    compareBy<SourceMapping> { it.sourceOffset }.thenBy { it.sourceLength }
 
   fun getTranspiledDirectiveAndTopLevelSourceFile(context: PsiElement): Pair<TranspiledDirectiveFile, PsiFile>? = withServiceTraceSpan("getTranspiledDirectiveAndTopLevelSourceFile") {
     if (DumbService.isDumb(context.project)) return@withServiceTraceSpan null
@@ -57,18 +57,10 @@ object Angular2TranspiledDirectiveFileBuilder {
       topLevelFile
   }
 
-  fun getTranspiledComponentFileForTemplateFile(project: Project, templateFile: VirtualFile): TranspiledDirectiveFile? {
-    val templatePsiFile = PsiManager.getInstance(project).findFile(templateFile)
-                          ?: return null
-    val componentFile = findDirectiveFile(templatePsiFile)
-                        ?: return null
-    return getTranspiledDirectiveFile(componentFile)
-  }
-
   fun getTranspiledDirectiveFile(directiveFile: PsiFile): TranspiledDirectiveFile? =
     CachedValuesManager.getCachedValue(directiveFile) {
-      CachedValueProvider.Result.create(getDirectiveFileCache(directiveFile)?.let {
-        withTypeEvaluationLocation(directiveFile) {
+      CachedValueProvider.Result.create(withTypeEvaluationLocation(directiveFile) {
+        getDirectiveFileCache(directiveFile)?.let {
           buildTranspiledDirectiveFile(directiveFile, it)
         }
       }, PsiModificationTracker.MODIFICATION_COUNT)
@@ -91,32 +83,47 @@ object Angular2TranspiledDirectiveFileBuilder {
           PsiModificationTracker.MODIFICATION_COUNT)
       }
     }
-    return@withServiceTraceSpan buildTranspiledDirectiveFile(cache.environment, directiveFile, hostBindings, templates)
+    val createComponentBindings = cache.createComponentCalls.mapIndexedNotNull { index, call ->
+      CachedValuesManager.getCachedValue(call) {
+        val context = getDirectiveFileCache(call.containingFile)!!.environment
+        CachedValueProvider.Result.create(
+          Angular2TemplateTranspiler.transpileCreateComponentBindings(context, call, (index + 1).toString()),
+          PsiModificationTracker.MODIFICATION_COUNT)
+      }
+    }
+    return@withServiceTraceSpan buildTranspiledDirectiveFile(cache.environment, directiveFile, hostBindings,
+                                                             createComponentBindings, templates)
   }
 
   private fun getDirectiveFileCache(file: PsiFile): DirectiveFileCache? =
     CachedValuesManager.getCachedValue(file) {
       val directives = SmartList<TypeScriptClass>()
       val components = SmartList<TypeScriptClass>()
-      file.acceptChildren(object : JSElementVisitor() {
+      val createComponentCalls = SmartList<JSCallExpression>()
+      file.acceptChildren(object : JSRecursiveWalkingElementVisitor() {
         override fun visitTypeScriptClass(typeScriptClass: TypeScriptClass) {
           if (Angular2DecoratorUtil.findDecorator(typeScriptClass, true, Angular2DecoratorUtil.COMPONENT_DEC) != null) {
             components.add(typeScriptClass)
             directives.add(typeScriptClass)
-          } else if (Angular2DecoratorUtil.findDecorator(typeScriptClass, true, Angular2DecoratorUtil.DIRECTIVE_DEC) != null) {
+          }
+          else if (Angular2DecoratorUtil.findDecorator(typeScriptClass, true, Angular2DecoratorUtil.DIRECTIVE_DEC) != null) {
             directives.add(typeScriptClass)
           }
+          super.visitTypeScriptClass(typeScriptClass)
         }
 
-        override fun visitES6ExportDefaultAssignment(node: ES6ExportDefaultAssignment) {
-          node.acceptChildren(this)
+        override fun visitJSCallExpression(node: JSCallExpression) {
+          super.visitJSCallExpression(node)
+          if (getFunctionNameFromIndex(node) == CREATE_COMPONENT_FUN) {
+            createComponentCalls.add(node)
+          }
         }
       })
       CachedValueProvider.Result.create(
         if (directives.isEmpty() && components.isEmpty())
           null
         else
-          DirectiveFileCache(directives, components, Angular2TemplateTranspiler.createFileContext(file)),
+          DirectiveFileCache(directives, components, createComponentCalls, Angular2TemplateTranspiler.createFileContext(file)),
         PsiModificationTracker.MODIFICATION_COUNT
       )
     }
@@ -124,60 +131,96 @@ object Angular2TranspiledDirectiveFileBuilder {
   private class DirectiveFileCache(
     val directives: List<TypeScriptClass>,
     val components: List<TypeScriptClass>,
+    val createComponentCalls: List<JSCallExpression>,
     val environment: Environment,
   )
+
+  private class FileMappingsInfo() {
+    val sourceMappings = mutableListOf<SourceMapping>()
+    val contextVarMappings = mutableMapOf<TextRange, TextRange>()
+    val directiveVarMappings = mutableMapOf<Pair<TextRange, Angular2Directive>, TextRange>()
+  }
 
   private fun buildTranspiledDirectiveFile(
     context: Angular2TemplateTranspiler.FileContext,
     directiveFile: PsiFile,
     directiveHostBindings: List<TranspiledHostBindings>,
+    createComponentBindings: List<TranspiledCreateComponentBindings>,
     templates: List<TranspiledTemplate>,
   ): TranspiledDirectiveFile {
     val generatedCode = StringBuilder()
-    val componentFileText = directiveFile.text
-    generatedCode.append(componentFileText)
-
-    val injectedLanguageManager = InjectedLanguageManager.getInstance(directiveFile.project)
     val inlineTemplateRanges = SmartList<TextRange>()
 
-    val componentFileMappings = SmartList<SourceMapping>()
-    val directiveFileContextVarMappings = mutableMapOf<TextRange, TextRange>()
-    val componentFileDirectiveVarMappings = mutableMapOf<Pair<TextRange, Angular2Directive>, TextRange>()
+    val injectedLanguageManager = InjectedLanguageManager.getInstance(directiveFile.project)
+
+    val fileMappings: MutableMap<PsiFile, FileMappingsInfo> = mutableMapOf()
     val diagnostics = MultiMap<PsiFile, Angular2TemplateTranspiler.Diagnostic>()
     val nameMaps = MultiMap<PsiFile, Pair<Int, Map<String, String>>>()
-    val mappings = SmartList<FileMappings>()
+
+    fun addSourceMapping(psiFile: PsiFile, sourceMapping: SourceMapping) {
+      fileMappings.computeIfAbsent(psiFile) { FileMappingsInfo() }.sourceMappings.add(sourceMapping)
+    }
+
+    fun addContextVarMapping(psiFile: PsiFile, sourceOffset: TextRange, generatedOffset: TextRange) {
+      fileMappings.computeIfAbsent(psiFile) { FileMappingsInfo() }.contextVarMappings[sourceOffset] = generatedOffset
+    }
+
+    fun addDirectiveVarMapping(psiFile: PsiFile, sourceOffset: TextRange, directive: Angular2Directive, generatedOffset: TextRange) {
+      fileMappings.computeIfAbsent(psiFile) { FileMappingsInfo() }.directiveVarMappings[sourceOffset to directive] = generatedOffset
+    }
 
     fun contributeInlineTranspilation(template: TranspiledCode, sourceFile: PsiFile, generatedMappingsOffset: Int, sourceMappingOffset: Int) {
-      template.sourceMappings.mapTo(componentFileMappings) {
-        it.offsetBy(sourceOffset = sourceMappingOffset, generatedOffset = generatedMappingsOffset)
+      template.sourceMappings.forEach {
+        it.sourceFile?.let { sourceFile -> addSourceMapping(sourceFile, it.offsetBy(generatedOffset = generatedMappingsOffset)) }
+        ?: addSourceMapping(sourceFile, it.offsetBy(sourceOffset = sourceMappingOffset, generatedOffset = generatedMappingsOffset))
       }
-      template.contextVarMappings
-        .associateTo(directiveFileContextVarMappings) { mapping ->
-          Pair(mapping.getElementNameRangeWithOffset(sourceMappingOffset),
-               mapping.getGeneratedRangeWithOffset(generatedMappingsOffset))
-        }
-      template.directiveVarMappings
-        .associateTo(componentFileDirectiveVarMappings) { mapping ->
-          Pair(
-            Pair(mapping.getElementNameRangeWithOffset(sourceMappingOffset), mapping.directive),
-            mapping.getGeneratedRangeWithOffset(generatedMappingsOffset)
-          )
-        }
+      template.contextVarMappings.forEach {
+        addContextVarMapping(sourceFile, it.getElementNameRangeWithOffset(sourceMappingOffset),
+                             it.getGeneratedRangeWithOffset(generatedMappingsOffset))
+      }
+      template.directiveVarMappings.forEach {
+        addDirectiveVarMapping(sourceFile, it.getElementNameRangeWithOffset(sourceMappingOffset), it.directive,
+                               it.getGeneratedRangeWithOffset(generatedMappingsOffset))
+      }
       diagnostics.putValues(sourceFile, template.diagnostics.map { it.offsetBy(sourceMappingOffset) })
       nameMaps.putValues(sourceFile, template.nameMappings.map { (offset, map) -> Pair(offset + sourceMappingOffset, map) })
     }
+
+    val componentFileText = directiveFile.text
+    var lastOffset = 0
+    var totalCodeOffset = 0
+    val insertedCodeMap = TreeMap<Int, Int>()
+    insertedCodeMap[0] = 0
+    for (bindings in createComponentBindings) {
+      val callOffset = bindings.call.parentOfType<JSStatement>()?.endOffset ?: continue
+      generatedCode.append(componentFileText.substring(lastOffset, callOffset))
+      lastOffset = callOffset
+
+      val start = generatedCode.length
+      generatedCode.append("\n/* TCB for create component bindings  */\n\n")
+      val generatedMappingsOffset = generatedCode.length
+      generatedCode.append(bindings.generatedCode)
+      inlineTemplateRanges.addAll(bindings.inlineCodeRanges)
+      contributeInlineTranspilation(bindings, bindings.call.containingFile, generatedMappingsOffset, 0)
+      totalCodeOffset += generatedCode.length - start
+      insertedCodeMap[callOffset] = totalCodeOffset
+      inlineTemplateRanges.add(TextRange(callOffset, callOffset))
+    }
+
+    generatedCode.append(componentFileText.substring(lastOffset))
 
     generatedCode.append("\n\n/* Angular type checking code */\n")
     generatedCode.append(context.getCommonCode())
 
     for (template in templates) {
+      val templateFile = template.templateFile
       generatedCode.append("\n/* TCB for ")
-        .append(template.templateFile.name)
+        .append(templateFile.name)
         .append(" */\n\n")
       val generatedMappingsOffset = generatedCode.length
       generatedCode.append(template.generatedCode)
 
-      val injectionHost = injectedLanguageManager.getInjectionHost(template.templateFile)
+      val injectionHost = injectedLanguageManager.getInjectionHost(templateFile)
       if (injectionHost != null) {
         val hostRange = injectionHost.textRange
         inlineTemplateRanges.add(hostRange)
@@ -185,18 +228,18 @@ object Angular2TranspiledDirectiveFileBuilder {
         contributeInlineTranspilation(template, injectionHost.containingFile, generatedMappingsOffset, sourceMappingOffset)
       }
       else {
-        val fileMappings = template.sourceMappings.map {
-          it.offsetBy(generatedOffset = generatedMappingsOffset)
+        template.sourceMappings.forEach {
+          addSourceMapping(it.sourceFile ?: templateFile, it.offsetBy(generatedOffset = generatedMappingsOffset))
         }
-        val contextVarMappings = template.contextVarMappings.associate { mapping ->
-          Pair(mapping.getElementNameRangeWithOffset(0), mapping.getGeneratedRangeWithOffset(generatedMappingsOffset))
+        template.contextVarMappings.forEach { mapping ->
+          addContextVarMapping(templateFile, mapping.getElementNameRangeWithOffset(0), mapping.getGeneratedRangeWithOffset(generatedMappingsOffset))
         }
-        val directiveVarMappings = template.directiveVarMappings.associate { mapping ->
-          Pair(Pair(mapping.getElementNameRangeWithOffset(0), mapping.directive), mapping.getGeneratedRangeWithOffset(generatedMappingsOffset))
+        template.directiveVarMappings.forEach { mapping ->
+          addDirectiveVarMapping(templateFile, mapping.getElementNameRangeWithOffset(0), mapping.directive,
+                                 mapping.getGeneratedRangeWithOffset(generatedMappingsOffset))
         }
-        mappings.add(FileMappings(template.templateFile, fileMappings.sorted(), contextVarMappings, directiveVarMappings))
-        diagnostics.putValues(template.templateFile, template.diagnostics)
-        nameMaps.putValues(template.templateFile, template.nameMappings)
+        diagnostics.putValues(templateFile, template.diagnostics)
+        nameMaps.putValues(templateFile, template.nameMappings)
       }
     }
     for (hostBindings in directiveHostBindings) {
@@ -212,24 +255,28 @@ object Angular2TranspiledDirectiveFileBuilder {
     inlineTemplateRanges.sortBy { it.startOffset }
     var lastRangeEnd = 0
     for (inlineTemplateRange in inlineTemplateRanges + TextRange(componentFileText.length, componentFileText.length)) {
+      val totalCodeOffset = insertedCodeMap.floorEntry(inlineTemplateRange.startOffset - 1)?.value ?: 0
       val sourceLength = inlineTemplateRange.startOffset - lastRangeEnd
-      componentFileMappings.add(SourceMappingData(
+      addSourceMapping(directiveFile, SourceMappingData(
         lastRangeEnd,
         sourceLength,
-        lastRangeEnd,
+        totalCodeOffset + lastRangeEnd,
         sourceLength,
         diagnosticsOffset = lastRangeEnd,
         diagnosticsLength = sourceLength,
         flags = EnumSet.allOf(SourceMappingFlag::class.java),
+        sourceFile = null,
       ))
       lastRangeEnd = inlineTemplateRange.endOffset
     }
 
-    mappings.add(FileMappings(directiveFile, componentFileMappings, directiveFileContextVarMappings, componentFileDirectiveVarMappings))
     return TranspiledDirectiveFile(
       directiveFile,
       generatedCode.toString(),
-      mappings.associateBy { it.sourceFile },
+      fileMappings.mapValues { (file, info) ->
+        FileMappings(file, file != directiveFile && file is JSFileImpl,
+                     info.sourceMappings.sorted(), info.contextVarMappings, info.directiveVarMappings)
+      },
       diagnostics.entrySet().associateBy({ it.key }, { it.value.toList() }),
       nameMaps.entrySet().associateBy({ it.key }, { pair -> pair.value.associateByTo(TreeMap(), { it.first }, { it.second }) }),
     ).also {
@@ -250,12 +297,13 @@ object Angular2TranspiledDirectiveFileBuilder {
 
   class FileMappings(
     val sourceFile: PsiFile,
+    val externalFile: Boolean,
     val sourceMappings: List<SourceMapping>,
     val contextVarMappings: Map<TextRange, TextRange>,
     val directiveVarMappings: Map<Pair<TextRange, Angular2Directive>, TextRange>,
   ) {
     val fileName: String = this.sourceFile.viewProvider.virtualFile.let { TypeScriptCompilerConfigUtil.normalizeNameAndPath(it) }
-                        ?: "<non-local>"
+                           ?: "<non-local>"
   }
 
 }

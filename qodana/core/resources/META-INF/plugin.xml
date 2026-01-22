@@ -15,9 +15,9 @@
      <li>Open Qodana static analysis SARIF report and view the issues detected by a Qodana linter</li>
      <li>Use the "Open in IDE" functionality provided by the Qodana UI</li>
     </ul>
-    ]]></description>
+  ]]></description>
 
-  <content>
+  <content namespace="jetbrains">
     <module name="intellij.qodana.sarif" loading="embedded"/>
     <module name="intellij.qodana/yaml"/>
     <module name="intellij.qodana.coverage"/>
@@ -27,7 +27,8 @@
     <module name="intellij.qodana.inspectionKts.kotlin"/>
     <module name="intellij.qodana.js"/>
     <module name="intellij.qodana.php"/>
-    <module name="intellij.qodana.python"/>
+    <module name="intellij.qodana.python.community"/>
+    <module name="intellij.qodana.python.coverage"/>
     <module name="intellij.qodana.jvm.dev"/>
     <module name="intellij.qodana.jvm.gradle"/>
     <module name="intellij.qodana.jvm.groovy"/>
@@ -40,8 +41,11 @@
 
   <dependencies>
     <plugin id="com.intellij.modules.lang"/>
-    <plugin id="com.intellij.modules.json"/>
+    <module name="intellij.json.backend"/>
+    <module name="intellij.platform.inspect"/>
+    <module name="intellij.platform.vcs.log"/>
     <module name="intellij.platform.collaborationTools"/>
+    <module name="intellij.platform.collaborationTools.auth"/>
   </dependencies>
 
   <depends optional="true" config-file="static-analysis-intellijLang.xml">org.intellij.intelliLang</depends>
@@ -100,11 +104,13 @@
     <statistics.counterUsagesCollector implementationClass="org.jetbrains.qodana.stats.QodanaPluginStatsCounterCollector"/>
     <statistics.projectUsagesCollector implementation="org.jetbrains.qodana.stats.QodanaPluginStatsStateCollector"/>
 
+    <!--suppress PluginXmlCapitalization -->
     <registryKey defaultValue="true" description="Enable Qodana Cloud integration" key="qd.cloud.integration.enabled"
                  restartRequired="true"/>
     <registryKey defaultValue="true" description="Enable Qodana Cloud license agreement check" key="qd.license.agreement.callback.enabled"/>
     <registryKey defaultValue="false" description="Force enabling of Qodana local run" key="qd.force.local.run.enabled"/>
     <registryKey defaultValue="false" description="Force enabling of Qodana Setup CI" key="qd.force.setup.ci.enabled"/>
+    <registryKey defaultValue="false" description="Enable analysis scope extending" key="qd.scope.extending.enabled"/>
     <registryKey defaultValue="false" description="Open SARIF in editor" key="qd.open.sarif.in.editor"/>
     <registryKey defaultValue="" description="Qodana Web UI sources" key="qd.web.ui.sources.url"/>
     <registryKey defaultValue="true" description="Open coverage report from Qodana Cloud" key="qd.open.coverage.enabled"/>
@@ -112,16 +118,11 @@
     <registryKey defaultValue="3" description="Common package filter length for coverage reports from Qodana Cloud" key="qd.open.coverage.common.package.length"/>
     <registryKey defaultValue="100" description="Number of commits to load from VCS per request, used to search Qodana Cloud report relevant to current revision" key="qd.vcs.revision.page.size" restartRequired="true"/>
     <registryKey defaultValue="10" description="Max number of requests to VCS, used to search Qodana Cloud report relevant to current revision" key="qd.vcs.revision.max.pages" restartRequired="true"/>
-    <registryKey defaultValue="2" description="Retry attempts count to Qodana Cloud server on failed request" key="qd.cloud.request.retries.count"/>
     <registryKey defaultValue="2" description="Retry attempts count to Qodana Cloud server on failed report download" key="qd.cloud.download.retries.count"/>
     <registryKey defaultValue="false" description="Use whole distribution for .inspection.kts" key="qd.inspection.kts.all.distribution.for.dependencies"/>
     <registryKey defaultValue="true" description="Use inspection.kts dependencies limited only to flexinspect" key="qd.inspection.kts.limited.dependencies"/>
 
     <registryKey defaultValue="" description="Qodana Cloud website url" key="qd.cloud.website"/>
-    <registryKey defaultValue="" description="Qodana Cloud backend api" key="qd.cloud.api"/>
-    <registryKey defaultValue="" description="Oauth url used to auth in qodana.cloud" key="qd.cloud.jba.oauth.url"/>
-    <registryKey defaultValue="" description="JBA auth referrer accepted by IDE" key="qd.cloud.jba.auth.referrer"/>
-    <registryKey defaultValue="" description="Qodana Cloud JBA client id" key="qd.cloud.jba.auth.client.id"/>
 
     <appStarter id="qodanaExcludedPlugins" implementation="org.jetbrains.qodana.staticAnalysis.inspections.runner.QodanaExcludedPluginsCalculator"/>
     <projectService serviceImplementation="org.jetbrains.qodana.QodanaIntelliJYamlService"
@@ -134,10 +135,10 @@
 
     <statistics.counterUsagesCollector implementationClass="org.jetbrains.qodana.staticAnalysis.stat.QodanaProjectInfoCollector"/>
     <problemsViewPanelProvider implementation="org.jetbrains.qodana.ui.problemsView.QodanaProblemsViewPanelProvider"/>
-    <localInspection shortName="QodanaSanity" groupKey="inspection.qodana.tools.group.name" groupBundle="messages.QodanaBundle"
-                      enabledByDefault="false" level="ERROR" isInternal="true"
-                      bundle="messages.QodanaBundle" key="inspection.qodana.sanity.display.name"
-                      implementationClass="org.jetbrains.qodana.staticAnalysis.inspections.sanity.QodanaSanity"/>
+    <localInspection language="" shortName="QodanaSanity" groupKey="inspection.qodana.tools.group.name" groupBundle="messages.QodanaBundle"
+                     enabledByDefault="false" level="ERROR" isInternal="true"
+                     bundle="messages.QodanaBundle" key="inspection.qodana.sanity.display.name"
+                     implementationClass="org.jetbrains.qodana.staticAnalysis.inspections.sanity.QodanaSanity"/>
     <dynamicInspectionsProvider implementation="org.jetbrains.qodana.inspectionKts.KtsDynamicInspectionsProvider"/>
 
     <localInspection language=""
@@ -206,7 +207,7 @@
     </action>
 
     <action id="Qodana.NewInspectionKts" class="org.jetbrains.qodana.inspectionKts.templates.NewKtsInspectionAction"
-            icon="QodanaIcons.Icons.Qodana">
+            icon="icons.QodanaIcons.Icons.Qodana">
       <add-to-group group-id="NewGroup" anchor="after" relative-to-action="NewGroup1"/>
     </action>
   </actions>
@@ -270,6 +271,9 @@
     <extensionPoint name="highlightingListener"
                     interface="org.jetbrains.qodana.highlight.QodanaHighlightingListener"
                     dynamic="true"/>
+    <extensionPoint name="highlightInfoActionProvider"
+                    interface="org.jetbrains.qodana.highlight.QodanaHighlightInfoActionProvider"
+                    dynamic="true"/>
     <extensionPoint name="externalToolsConfigurationProvider"
                     interface="org.jetbrains.qodana.staticAnalysis.inspections.runner.externalTools.ExternalToolsConfigurationProvider"
                     dynamic="true"/>
@@ -285,7 +289,7 @@
     <extensionPoint name="setupCIProviderFactory"
                     interface="org.jetbrains.qodana.ui.ci.SetupCIProviderFactory"
                     dynamic="true"/>
-    <extensionPoint name="defaultQodanaYamlItemProvider"
+    <extensionPoint name="qodanaYamlItemProvider"
                     interface="org.jetbrains.qodana.settings.QodanaYamlItemProvider"
                     dynamic="true"/>
     <extensionPoint name="qodanaHighlightInfoTypeProvider"
@@ -293,6 +297,9 @@
                     dynamic="true"/>
     <extensionPoint name="qodanaHighlightingSupportInfoProvider"
                     interface="org.jetbrains.qodana.extensions.QodanaHighlightingSupportInfoProvider"
+                    dynamic="true"/>
+    <extensionPoint name="qodanaInspectionRetrievalLauncher"
+                    interface="org.jetbrains.qodana.extensions.QodanaInspectionRetrievalLauncher"
                     dynamic="true"/>
     <extensionPoint name="qodanaHighlightInfoComparator"
                     interface="org.jetbrains.qodana.extensions.QodanaHighlightInfoComparator"
@@ -335,7 +342,21 @@
     <extensionPoint name="compiledInspectionKtsPostProcessorFactory"
                     interface="org.jetbrains.qodana.inspectionKts.CompiledInspectionKtsPostProcessorFactory"
                     dynamic="true"/>
-
+    <extensionPoint name="customPluginsForKtsClasspathProvider"
+                    interface="org.jetbrains.qodana.inspectionKts.CustomPluginsForKtsClasspathProvider"
+                    dynamic="true"/>
+    <extensionPoint name="globalFlowFingerprintCalculator"
+                    interface="org.jetbrains.qodana.staticAnalysis.inspections.runner.globalOutput.CustomGlobalFlowFingerprintCalculator"
+                    dynamic="true"/>
+    <extensionPoint name="loggingActivity"
+                    interface="org.jetbrains.qodana.staticAnalysis.inspections.runner.log.QodanaLoggingActivity"
+                    dynamic="true"/>
+    <extensionPoint name="scopeExtenderProvider"
+                    interface="org.jetbrains.qodana.staticAnalysis.scopes.QodanaScopeExtenderProvider"
+                    dynamic="true"/>
+    <extensionPoint name="scopeExtender"
+                    interface="org.jetbrains.qodana.staticAnalysis.scopes.InspectionToolScopeExtender"
+                    dynamic="true"/>
   </extensionPoints>
 
   <extensions defaultExtensionNs="org.intellij.qodana">
@@ -348,6 +369,7 @@
     <inspectionProfileProvider implementation="org.jetbrains.qodana.staticAnalysis.profile.providers.QodanaEmptyProfileProvider"/>
     <qodanaScriptFactory implementation="org.jetbrains.qodana.staticAnalysis.script.DefaultScriptFactory"/>
     <qodanaScriptFactory implementation="org.jetbrains.qodana.staticAnalysis.script.scoped.ScopedScriptFactory"/>
+    <qodanaScriptFactory implementation="org.jetbrains.qodana.staticAnalysis.script.scoped.ReverseScopedScriptFactory"/>
     <qodanaScriptFactory implementation="org.jetbrains.qodana.staticAnalysis.script.TeamCityChangesScriptFactory"/>
     <globalOutputConsumer implementation="org.jetbrains.qodana.staticAnalysis.inspections.runner.globalOutput.DuplicateCodeConsumer"/>
     <inspectionKtsDefaultImportProvider implementation="org.jetbrains.qodana.inspectionKts.api.MainInspectionKtsDefaultImportProvider"/>
@@ -362,17 +384,17 @@
     <setupCIProviderFactory implementation="org.jetbrains.qodana.ui.ci.providers.jenkins.SetupJenkinsProviderFactory"/>
     <setupCIProviderFactory implementation="org.jetbrains.qodana.ui.ci.providers.azure.SetupAzurePipelinesProviderFactory"/>
     <setupCIProviderFactory implementation="org.jetbrains.qodana.ui.ci.providers.circleci.SetupCircleCIProviderFactory"/>
-    <setupCIProviderFactory implementation="org.jetbrains.qodana.ui.ci.providers.space.SetupSpaceAutomationProviderFactory"/>
     <setupCIProviderFactory implementation="org.jetbrains.qodana.ui.ci.providers.bitbucket.SetupBitbucketCIProviderFactory"/>
 
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlHeaderItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlVersionItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlProfileItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlIncludeItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlExcludeItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlBootstrapItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlPluginItemProvider"/>
-    <defaultQodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlLinterItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlHeaderItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlVersionItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlProfileItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlIncludeItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlExcludeItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlBootstrapItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlPluginItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlFailureConditionsItemProvider"/>
+    <qodanaYamlItemProvider implementation="org.jetbrains.qodana.settings.QodanaYamlLinterItemProvider"/>
     <sarifReportContributor implementation="org.jetbrains.qodana.staticAnalysis.sarif.ResultSummaryContributor"/>
     <sarifReportContributor implementation="org.jetbrains.qodana.staticAnalysis.sarif.FailureConditionsContributor"/>
     <sarifReportContributor
@@ -388,5 +410,12 @@
     <metricsAggregator implementation="org.jetbrains.qodana.staticAnalysis.inspections.metrics.aggregators.CyclomaticComplexityMetricAggregator"/>
     <metricTable implementation="org.jetbrains.qodana.staticAnalysis.inspections.metrics.database.tables.LinesOfCodeMetricTable"/>
     <metricTable implementation="org.jetbrains.qodana.staticAnalysis.inspections.metrics.database.tables.CyclomaticComplexityMetricTable"/>
+
+    <loggingActivity implementation="org.jetbrains.qodana.staticAnalysis.inspections.runner.log.QodanaThreadDumpLoggingActivity"/>
+    <loggingActivity implementation="org.jetbrains.qodana.staticAnalysis.inspections.runner.log.QodanaMemorySnapshotLoggingActivity"/>
+  </extensions>
+
+  <extensions defaultExtensionNs="com.intellij">
+    <resultHandlerProvider implementation="org.jetbrains.qodana.staticAnalysis.inspections.incorrectFormatting.IncorrectFormattingResultHandlerProviderQodana"/>
   </extensions>
 </idea-plugin>

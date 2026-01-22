@@ -9,6 +9,7 @@ import org.intellij.terraform.hcl.psi.common.LiteralExpression;
 import org.intellij.terraform.hcl.psi.common.MethodCallExpression;
 import org.intellij.terraform.hcl.psi.common.BinaryExpression;
 import org.intellij.terraform.hcl.psi.common.CollectionExpression;
+import org.intellij.terraform.hcl.psi.common.ProviderDefinedFunction;
 import com.intellij.psi.PsiNameIdentifierOwner;
 import org.intellij.terraform.hcl.psi.common.ParenthesizedExpression;
 import org.intellij.terraform.hcl.psi.common.IndexSelectExpression;
