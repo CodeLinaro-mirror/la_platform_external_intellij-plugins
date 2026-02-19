@@ -39,7 +39,8 @@ class QodanaInspectionApplicationFactory {
     addOption("n", "profile-name", true, QodanaBundle.message("profileName.option.description"))
     addOption("p", "profile-path", true, QodanaBundle.message("profilePath.option.description"))
     addOption("c", "changes", false, QodanaBundle.message("changes.option.description"))
-    addOption("d", "source-directory", true, QodanaBundle.message("source.directory.option.description"))
+    addOption(null, "source-directory", true, QodanaBundle.message("source.directory.option.description"))
+    addOption("d", "only-directory", true, QodanaBundle.message("only.directory.option.description"))
     addOption("profileName", null, true, QodanaBundle.message("profileName.deprecated.option.description"))
     addOption("profilePath", null, true, QodanaBundle.message("profilePath.deprecated.option.description"))
     addOption("changes", null, false, QodanaBundle.message("changes.deprecated.option.description"))
@@ -109,41 +110,47 @@ class QodanaInspectionApplicationFactory {
     }
 
     val outPath = commandLine.args[1]
-    val profileName = commandLine.getOptionValue("n") ?: commandLine.getOptionValue("profileName")
-    val profilePath = commandLine.getOptionValue("p") ?: commandLine.getOptionValue("profilePath")
-    val dirToAnalyze = commandLine.getOptionValue("d") ?: commandLine.getOptionValue("source-directory")
+    val profileName = commandLine.getOptionValue("n") ?: commandLine.getOptionValue("profileName") ?: ""
+    val profilePath = commandLine.getOptionValue("p") ?: commandLine.getOptionValue("profilePath") ?: ""
+    val onlyDirectory = commandLine.getOptionValue("d")
+                        ?: commandLine.getOptionValue("only-directory")
+                        ?: commandLine.getOptionValue("source-directory")
+
+    if(commandLine.getOptionValue("source-directory") != null) {
+      LOG.warn("The '--source-directory' option is deprecated, use '-d' or '--only-directory' instead")
+    }
+
+    val dirToAnalyze = onlyDirectory?.let {Path.of(it) }
 
     val effectiveQodanaYamlPath = qodanaYamlFiles.effectiveQodanaYaml
-    @Suppress("DEPRECATION") val yamlConfig = effectiveQodanaYamlPath?.let { effectiveConfig ->
+    @Suppress("DEPRECATION")
+    val yamlConfig = effectiveQodanaYamlPath?.let { effectiveConfig ->
       withContext(StaticAnalysisDispatchers.IO) {
         QodanaYamlReader.load(effectiveConfig)
       }
     }?.getOrThrow()?.withAbsoluteProfilePath(absoluteProjectPath, effectiveQodanaYamlPath) ?: QodanaYamlConfig.EMPTY_V1
     val runPromo = commandLine.getOptionValue("run-promo")?.toBoolean() ?: yamlConfig.runPromoInspections
     val disableSanity = commandLine.hasOption("disable-sanity") || yamlConfig.disableSanityInspections
-    val failThresholdArg = commandLine.getOptionValue("fail-threshold")?.toInt()
+    val failThresholdArg = commandLine.getOptionValue("fail-threshold")?.toInt() ?: yamlConfig.failThreshold
 
     val script = determineScript(commandLine, yamlConfig)
 
     val includeAbsent = commandLine.hasOption("baseline-include-absent") || yamlConfig.includeAbsent
 
-    val profile = yamlConfig.profile.copy(
-      name = profileName?.takeUnless(String::isBlank) ?: yamlConfig.profile.name,
-      path = profilePath?.takeUnless(String::isBlank) ?: yamlConfig.profile.path
-    )
     val qodanaConfig = QodanaConfig.fromYaml(
       absoluteProjectPath,
       Paths.get(outPath),
       yamlFiles = qodanaYamlFiles,
       yaml = yamlConfig,
-      profile = profile,
+      profileNameFromCli = profileName,
+      profilePathFromCli = profilePath,
       baseline = commandLine.getOptionValue("baseline"),
       disableSanityInspections = disableSanity,
       fixesStrategy = commandLine.fixesStrategy() ?: FixesStrategy.fromString(yamlConfig.fixesStrategy.uppercase()),
       runPromoInspections = runPromo,
       script = script,
       includeAbsent = includeAbsent,
-      sourceDirectory = dirToAnalyze,
+      onlyDirectory = dirToAnalyze,
       failureConditions = if (failThresholdArg == null) {
         yamlConfig.failureConditions
       }

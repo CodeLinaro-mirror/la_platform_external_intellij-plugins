@@ -2,12 +2,13 @@
 package org.angular2.codeInsight.inspections
 
 import com.intellij.codeInspection.LocalInspectionTool
-import com.intellij.webSymbols.testFramework.moveToOffsetBySignature
+import com.intellij.polySymbols.testFramework.moveToOffsetBySignature
 import org.angular2.Angular2CodeInsightFixtureTestCase
 import org.angular2.Angular2TestModule
 import org.angular2.Angular2TestModule.Companion.configureDependencies
 import org.angular2.Angular2TestUtil
 import org.angular2.inspections.*
+import org.angular2.lang.Angular2Bundle
 
 /**
  * @see Angular2TsInspectionsTest
@@ -120,41 +121,41 @@ class Angular2DecoratorInspectionsTest : Angular2CodeInsightFixtureTestCase() {
   }
 
   fun testModuleEntityTypeMismatchNg19() {
-    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4)
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
     doTest(AngularInvalidImportedOrDeclaredSymbolInspection::class.java,
            "module-entity-type-mismatch-ng19.ts")
   }
 
   fun testModuleEntityTypeMismatchNg19_1a() {
-    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4)
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
     doTest(1, "Com<caret>ponentNonStandalone, //import a", "Make ComponentNonStandalone standalone",
            AngularInvalidImportedOrDeclaredSymbolInspection::class.java,
            "module-entity-type-mismatch-ng19.ts")
   }
 
   fun testModuleEntityTypeMismatchNg19_1b() {
-    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4)
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
     doTest(1, "Com<caret>ponentNonStandalone, //import b", "Make ComponentNonStandalone standalone",
            AngularInvalidImportedOrDeclaredSymbolInspection::class.java,
            "module-entity-type-mismatch-ng19.ts")
   }
 
   fun testModuleEntityTypeMismatchNg19_2() {
-    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4)
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
     doTest(2, "Com<caret>ponent1, // move", "Import Component1 instead",
            AngularInvalidImportedOrDeclaredSymbolInspection::class.java,
            "module-entity-type-mismatch-ng19.ts")
   }
 
   fun testModuleEntityTypeMismatchNg19_3() {
-    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4)
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
     doTest(3, "Com<caret>ponent1, // move", "Make Component1 non-standalone",
            AngularInvalidImportedOrDeclaredSymbolInspection::class.java,
            "module-entity-type-mismatch-ng19.ts")
   }
 
   fun testModuleEntityTypeMismatchNg19_4() {
-    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4)
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
     doTest(4, "Dire<caret>ctive1, // move", "Make Directive1 non-standalone",
            AngularInvalidImportedOrDeclaredSymbolInspection::class.java,
            "module-entity-type-mismatch-ng19.ts")
@@ -163,6 +164,13 @@ class Angular2DecoratorInspectionsTest : Angular2CodeInsightFixtureTestCase() {
   fun testRecursiveImportExport() {
     doTest(AngularRecursiveModuleImportExportInspection::class.java,
            "recursive-import-export.a.ts", "recursive-import-export.b.ts")
+  }
+
+  fun testRecursiveImportExportForwardRef() {
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
+    doTest(1, "[Parent<caret>Component]", Angular2Bundle.message("angular.quickfix.wrap-with-forwardRef.family"),
+           AngularRecursiveModuleImportExportInspection::class.java,
+           "recursive-import-export-forward-ref.ts")
   }
 
   fun testUndeclaredExport() {
@@ -227,6 +235,25 @@ class Angular2DecoratorInspectionsTest : Angular2CodeInsightFixtureTestCase() {
   fun testUnusedImportsPipeWithInheritedTransform() {
     doTest(AngularUnusedComponentImportInspection::class.java,
            "unused-imports-pipe-with-inherited-transform.ts")
+  }
+
+  fun testUnusedImportsInUnknownTemplate() {
+    doTest(AngularUnusedComponentImportInspection::class.java,
+           "unused-imports-in-unknown-template.ts")
+  }
+
+  fun testUnusedImportsMultipleComponentsSameTemplate() {
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0)
+    doTest(AngularUnusedComponentImportInspection::class.java,
+           "unused-imports-multiple-components-same-template.ts",
+           "unused-imports-multiple-components-same-template.html")
+  }
+
+  fun testUnusedImportsInPug() {
+    myFixture.configureDependencies(Angular2TestModule.ANGULAR_CORE_19_2_0, Angular2TestModule.ANGULAR_COMMON_19_2_0)
+    doTest(AngularUnusedComponentImportInspection::class.java,
+           "unused-imports-in-pug.ts",
+           "unused-imports-in-pug.pug")
   }
 
   fun testInspectionsNonAngular() {

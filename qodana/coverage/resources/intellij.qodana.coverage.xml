@@ -1,8 +1,12 @@
-<idea-plugin package="org.jetbrains.qodana.staticAnalysis.inspections.coverage">
+<idea-plugin visibility="public" package="org.jetbrains.qodana.staticAnalysis.inspections.coverage">
   <dependencies>
-    <plugin id="org.intellij.qodana"/>
     <module name="intellij.platform.coverage"/>
   </dependencies>
+
+  <projectListeners>
+    <listener class="org.jetbrains.qodana.staticAnalysis.inspections.coverage.QodanaCoverageLoadingListener"
+              topic="com.intellij.coverage.CoverageLoadingListener"/>
+  </projectListeners>
 
   <extensionPoints>
     <extensionPoint qualifiedName="com.intellij.qodana.coverage.cloudArtifactsProcessor"

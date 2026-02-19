@@ -1,4 +1,4 @@
-// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package com.github.masahirosuzuka.PhoneGapIntelliJPlugin.commandLine;
 
 import com.intellij.execution.ExecutionException;
@@ -16,6 +16,7 @@ import com.intellij.util.containers.ContainerUtil;
 import org.intellij.lang.regexp.AsciiUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.VisibleForTesting;
 
 import java.io.File;
 import java.nio.charset.StandardCharsets;
@@ -237,7 +238,8 @@ public final class PhoneGapCommandLine {
     return ThreeState.UNSURE;
   }
 
-  static List<String> parsePluginList(String out) {
+  @VisibleForTesting
+  public static List<String> parsePluginList(String out) {
     if (StringUtil.isEmpty(out) || StringUtil.contains(out.toLowerCase(Locale.getDefault()), "no plugins")) {
       return new ArrayList<>();
     }
@@ -334,7 +336,7 @@ public final class PhoneGapCommandLine {
 
     OSProcessHandler processHandler = new ColoredProcessHandler(commandLine);
     final ProcessOutput output = new ProcessOutput();
-    processHandler.addProcessListener(new ProcessAdapter() {
+    processHandler.addProcessListener(new ProcessListener() {
       @Override
       public void onTextAvailable(@NotNull ProcessEvent event, @NotNull Key outputType) {
         if (indicator != null) {

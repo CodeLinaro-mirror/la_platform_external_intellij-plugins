@@ -3,11 +3,15 @@ package org.jetbrains.qodana.staticAnalysis.stat
 import com.intellij.internal.statistic.FUCollectorTestCase
 import com.intellij.testFramework.HeavyPlatformTestCase
 import com.jetbrains.fus.reporting.model.lion3.LogEvent
-import org.jetbrains.qodana.staticAnalysis.inspections.config.*
+import org.jetbrains.qodana.staticAnalysis.inspections.config.FixesStrategy
+import org.jetbrains.qodana.staticAnalysis.inspections.config.InspectScope
+import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaConfig
+import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaYamlConfig
 import org.jetbrains.qodana.staticAnalysis.stat.UsageCollector.profileForReporting
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
+import java.nio.file.Path
 import java.nio.file.Paths
 
 @RunWith(JUnit4::class)
@@ -134,7 +138,7 @@ class UsageCollectorTest : HeavyPlatformTestCase() {
                 "baselineType" to "none",
                 "fixesStrategy" to "none",
                 "includeAbsent" to false,
-                "sourceDirectory" to false
+                "onlyDirectory" to false
     )
   }
 
@@ -157,14 +161,12 @@ class UsageCollectorTest : HeavyPlatformTestCase() {
           failThreshold = 123,
           bootstrap = "echo 'Starting analysis'"
         ),
-        profile = QodanaProfileConfig(
-          name = "qodana.recommended",
-          path = "irrelevant path to inspection profile.xml"
-        ),
+        profileNameFromCli = "qodana.recommended",
+        profilePathFromCli = "irrelevant path to inspection profile.xml",
         baseline = "something not null",
         fixesStrategy = FixesStrategy.CLEANUP,
         includeAbsent = true,
-        sourceDirectory = "another thing that's not null",
+        onlyDirectory = Path.of("another thing that's not null")
       )
       UsageCollector.logConfig(config, "qodana.recommended", "")
     }
@@ -178,7 +180,7 @@ class UsageCollectorTest : HeavyPlatformTestCase() {
                 "baselineType" to "local",
                 "fixesStrategy" to "cleanup",
                 "includeAbsent" to true,
-                "sourceDirectory" to true
+                "onlyDirectory" to true
     )
   }
 
@@ -217,7 +219,7 @@ class UsageCollectorTest : HeavyPlatformTestCase() {
 
   private fun assertEvent(event: LogEvent, eventId: String, vararg data: Pair<String, Any>) {
     val expected = listOf(eventId, data.toMap().toSortedMap())
-    val actual = listOf(event.event.id, event.event.data.toSortedMap())
+    val actual = listOf(event.event.id, event.event.data.filter { it.key != ANALYSIS_KIND_EVENT_NAME }.toSortedMap())
     assertEquals(expected, actual)
   }
 }

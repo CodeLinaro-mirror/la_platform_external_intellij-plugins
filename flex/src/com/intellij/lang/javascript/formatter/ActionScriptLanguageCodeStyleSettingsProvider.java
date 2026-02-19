@@ -1,4 +1,4 @@
-// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package com.intellij.lang.javascript.formatter;
 
 import com.intellij.application.options.IndentOptionsEditor;
@@ -19,6 +19,12 @@ import static com.intellij.psi.codeStyle.CodeStyleSettingsCustomizableOptions.ge
 
 public final class ActionScriptLanguageCodeStyleSettingsProvider extends LanguageCodeStyleSettingsProvider {
   public static final @NlsSafe String CONFIGURABLE_DISPLAY_NAME = "ActionScript";
+  public static final @NlsSafe String CONFIGURABLE_ID = "preferences.sourceCode.ActionScript";
+
+  @Override
+  public @NotNull String getConfigurableId() {
+    return CONFIGURABLE_ID;
+  }
 
   public static final String GENERAL_CODE_SAMPLE =
     """
@@ -242,7 +248,7 @@ public final class ActionScriptLanguageCodeStyleSettingsProvider extends Languag
       consumer.showCustomOption(ECMA4CodeStyleSettings.class, "ALIGN_OBJECT_PROPERTIES",
                                 JavaScriptBundle.message("js.code.style.align.caption"),
                                 JavaScriptBundle.message("js.code.style.object.literals.category.name"),
-                                JSLanguageCodeStyleSettingsProvider.ALIGN_OBJECT_PROPERTIES_OPTIONS,
+                                JSLanguageCodeStyleSettingsProvider.getAlignObjectPropertiesOptions(),
                                 JSLanguageCodeStyleSettingsProvider.ALIGN_OBJECT_PROPERTIES_VALUES);
 
       //var statements
@@ -255,7 +261,7 @@ public final class ActionScriptLanguageCodeStyleSettingsProvider extends Languag
       consumer.showCustomOption(ECMA4CodeStyleSettings.class, "ALIGN_VAR_STATEMENTS",
                                 JavaScriptBundle.message("js.code.style.align.caption"),
                                 JavaScriptBundle.message("js.wrap.settings.var.group.name"),
-                                JSLanguageCodeStyleSettingsProvider.ALIGN_VAR_STATEMENT_OPTIONS,
+                                JSLanguageCodeStyleSettingsProvider.getAlignVarStatementOptions(),
                                 JSLanguageCodeStyleSettingsProvider.ALIGN_VAR_STATEMENT_VALUES);
     }
     else if (settingsType == SettingsType.LANGUAGE_SPECIFIC) {

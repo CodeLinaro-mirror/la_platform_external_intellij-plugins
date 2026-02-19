@@ -2,7 +2,7 @@
 package com.intellij.lang.javascript.inspections.actionscript;
 
 import com.intellij.codeInsight.daemon.impl.quickfix.RenameElementFix;
-import com.intellij.codeInsight.daemon.impl.quickfix.RenameFileFix;
+import com.intellij.codeInsight.daemon.impl.quickfix.RenameFileModCommand;
 import com.intellij.codeInsight.intention.IntentionAction;
 import com.intellij.codeInspection.ProblemHighlightType;
 import com.intellij.javascript.flex.resolve.ActionScriptClassResolver;
@@ -40,6 +40,10 @@ import com.intellij.lang.javascript.validation.ActionScriptImplementedMethodProc
 import com.intellij.lang.javascript.validation.JSAnnotatorProblemReporter;
 import com.intellij.lang.javascript.validation.TypedJSAnnotatingVisitor;
 import com.intellij.lang.javascript.validation.fixes.*;
+import com.intellij.modcommand.ActionContext;
+import com.intellij.modcommand.ModCommandAction;
+import com.intellij.modcommand.ModPsiUpdater;
+import com.intellij.modcommand.PsiUpdateModCommandAction;
 import com.intellij.openapi.editor.Editor;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.roots.ProjectRootManager;
@@ -59,6 +63,7 @@ import com.intellij.util.IncorrectOperationException;
 import com.intellij.util.ProcessingContext;
 import com.intellij.xml.XmlAttributeDescriptor;
 import com.intellij.xml.XmlElementDescriptor;
+import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.jetbrains.annotations.PropertyKey;
@@ -132,6 +137,7 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
   /**
    * @deprecated use {@link JSTypeUtils#areTypesCompatible(JSType, JSType, ProcessingContext, PsiElement)} instead.
    */
+  @ApiStatus.Internal
   @Deprecated
   protected static boolean compatibleType(String overrideParameterType,
                                           String parameterType,
@@ -399,7 +405,7 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
               (overrideNs = ActionScriptPsiImplUtil.getNamespaceValue(overrideAttrList)) != null &&
               !overrideNs.equals(ActionScriptPsiImplUtil.getNamespaceValue(attributeList))) {
             String newVisibility;
-            IntentionAction fix;
+            ModCommandAction fix;
             if (overrideNs != null) {
               newVisibility = overrideNs;
               fix = JSFixFactory.getInstance().createChangeVisibilityFix(node, null ,overrideNs);
@@ -483,12 +489,12 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
         }
 
         @Override
-        public boolean isAvailable(final @NotNull Project project, final Editor editor, final PsiFile file) {
+        public boolean isAvailable(final @NotNull Project project, final Editor editor, final PsiFile psiFile) {
           return packageStatement.isValid();
         }
 
         @Override
-        public void invoke(final @NotNull Project project, final Editor editor, final PsiFile file) throws IncorrectOperationException {
+        public void invoke(final @NotNull Project project, final Editor editor, final PsiFile psiFile) throws IncorrectOperationException {
           JSPackageStatementImpl.doChangeName(project, packageStatement, expected);
         }
 
@@ -565,7 +571,7 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
                                                 ? "javascript.validation.message.variable.should.be.in.file"
                                                 : "javascript.validation.message.function.should.be.in.file", name, nameWithExtension);
         myHolder.newAnnotation(HighlightSeverity.ERROR, message).range(node)
-        .withFix(new RenameFileFix(nameWithExtension))
+        .withFix(new RenameFileModCommand(nameWithExtension))
         .withFix(new RenameElementFix(aClass) {
           final String text;
           final String familyName;
@@ -642,7 +648,7 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
           reportingClient.reportError(node,
                                       JavaScriptBundle.message("javascript.validation.message.interface.method.invalid.access.modifier"),
                                       ErrorReportingClient.ProblemKind.ERROR,
-                                      JSFixFactory.getInstance().createChangeVisibilityFix(implementationFunction, JSAttributeList.AccessType.PUBLIC, null)
+                                      JSFixFactory.getInstance().createChangeVisibilityFix(implementationFunction, JSAttributeList.AccessType.PUBLIC, null).asIntention()
           );
         }
 
@@ -688,7 +694,8 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
             reportingClient.reportError(
               implementationReturnTypeExpr != null ? implementationReturnTypeExpr.getNode() : implementationFunction.findNameIdentifier(),
               msg, ErrorReportingClient.ProblemKind.ERROR,
-              new JSChangeTypeFix(implementationFunction, interfaceReturnType, "javascript.fix.message.change.return.type.to.expected"),
+              new JSChangeTypeFix(implementationFunction, interfaceReturnType, "javascript.fix.message.change.return.type.to.expected")
+                .asIntention(),
               createChangeBaseMethodSignatureFix(interfaceFunction, implementationFunction));
           }
           else if (incompatibleSignature == SignatureMatchResult.FUNCTION_KIND_DIFFERS) {
@@ -1108,38 +1115,21 @@ public class ActionScriptAnnotatingVisitor extends TypedJSAnnotatingVisitor {
     }
   }
 
-  private static class AddOverrideIntentionAction implements IntentionAction {
-    private final JSFunction myNode;
-
+  private static class AddOverrideIntentionAction extends PsiUpdateModCommandAction<JSFunction> {
     AddOverrideIntentionAction(final JSFunction node) {
-      myNode = node;
-    }
-
-    @Override
-    public @NotNull String getText() {
-      return JavaScriptBundle.message("javascript.fix.add.override.modifier");
+      super(node);
     }
 
     @Override
     public @NotNull String getFamilyName() {
-      return getText();
+      return JavaScriptBundle.message("javascript.fix.add.override.modifier");
     }
 
     @Override
-    public boolean isAvailable(final @NotNull Project project, final Editor editor, final PsiFile file) {
-      return myNode.isValid();
-    }
-
-    @Override
-    public void invoke(final @NotNull Project project, final Editor editor, final PsiFile file) throws IncorrectOperationException {
+    protected void invoke(@NotNull ActionContext context, @NotNull JSFunction myNode, @NotNull ModPsiUpdater updater) {
       JSAttributeListWrapper w = new JSAttributeListWrapper(myNode);
       w.overrideModifier(JSAttributeList.ModifierType.OVERRIDE, true);
       w.applyTo(myNode);
-    }
-
-    @Override
-    public boolean startInWriteAction() {
-      return true;
     }
   }
 

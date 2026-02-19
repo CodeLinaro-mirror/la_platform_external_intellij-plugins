@@ -1,5 +1,6 @@
 package org.jetbrains.qodana.jvm.kotlin.metrics.cyclomaticComplexity
 
+import com.intellij.openapi.application.PluginPathManager
 import com.intellij.testFramework.TestDataPath
 import com.intellij.testFramework.replaceService
 import com.intellij.util.application
@@ -7,11 +8,14 @@ import kotlinx.coroutines.runBlocking
 import org.jetbrains.qodana.cloud.api.IjQDCloudClientProvider
 import org.jetbrains.qodana.cloud.api.IjQDCloudClientProviderTestImpl
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaProfileConfig
-import org.jetbrains.qodana.staticAnalysis.inspections.runner.QodanaRunnerTestCase
+import org.jetbrains.qodana.staticAnalysis.testFramework.QodanaRunnerTestCase
 import org.junit.Test
+import java.nio.file.Path
+import java.nio.file.Paths
 
-@TestDataPath("\$CONTENT_ROOT/testData/KotlinCyclomaticComplexityInspectionTest")
+@TestDataPath($$"$CONTENT_ROOT/test-data/KotlinCyclomaticComplexityInspectionTest")
 class KotlinCyclomaticComplexityInspectionTest: QodanaRunnerTestCase() {
+  override val testData: Path = Paths.get(PluginPathManager.getPluginHomePath("qodana"), "jvm", "kotlin", "test-data")
 
   override fun setUp() {
     super.setUp()
@@ -20,138 +24,61 @@ class KotlinCyclomaticComplexityInspectionTest: QodanaRunnerTestCase() {
   }
 
   @Test
-  fun testAnonymousObjects(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testAnonymousObjects() = executeTest()
 
   @Test
-  fun testCatch(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testCatch() = executeTest()
 
   @Test
-  fun testClassInitializer(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testClassInitializer() = executeTest()
 
   @Test
-  fun testDoWhile(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testDoWhile() = executeTest()
 
   @Test
-  fun testFor(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testFor() = executeTest()
 
   @Test
-  fun testIf(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testIf() = executeTest()
 
   @Test
-  fun testLambdaFunctions(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testLambdaFunctions() = executeTest()
 
   @Test
-  fun testLogicalOrAnd(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testLogicalOrAnd() = executeTest()
 
   @Test
-  fun testNestedClasses(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testNestedClasses() = executeTest()
 
   @Test
-  fun testNestedFunctions(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testNestedFunctions() = executeTest()
 
   @Test
-  fun testSafeCall(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testSafeCall() = executeTest()
 
   @Test
-  fun testSafeCast(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testSafeCast() = executeTest()
 
   @Test
-  fun testSecondaryConstructor(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testSecondaryConstructor() = executeTest()
 
   @Test
-  fun testWhen(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
-    }
-    runAnalysis()
-    assertSarifResults()
-  }
+  fun testWhen() = executeTest()
 
   @Test
-  fun testWhile(): Unit = runBlocking {
-    updateQodanaConfig {
-      it.copy(profile = QodanaProfileConfig(name = "qodana.single:CyclomaticComplexityInspection"))
+  fun testWhile() = executeTest()
+
+  private fun executeTest() {
+    runBlocking {
+      setUpProfile()
+      runAnalysis()
+      assertSarifResults()
     }
-    runAnalysis()
-    assertSarifResults()
   }
 
+  private fun setUpProfile() {
+    updateQodanaConfig {
+      it.copy(profile = QodanaProfileConfig.named("qodana.single:CyclomaticComplexityInspection"))
+    }
+  }
 }

@@ -9,17 +9,17 @@ import com.intellij.psi.PsiClassOwner;
 import com.intellij.psi.PsiDirectory;
 import com.intellij.psi.PsiElement;
 import com.intellij.psi.PsiFile;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.plugins.cucumber.CucumberUtil;
+import org.jetbrains.annotations.NotNullByDefault;
 import org.jetbrains.plugins.cucumber.psi.GherkinFile;
 import org.jetbrains.plugins.cucumber.steps.AbstractCucumberExtension;
 import org.jetbrains.plugins.cucumber.steps.AbstractStepDefinition;
 
 import java.util.*;
 
+@NotNullByDefault
 public abstract class AbstractCucumberJavaExtension extends AbstractCucumberExtension {
   @Override
-  public boolean isStepLikeFile(final @NotNull PsiElement child, final @NotNull PsiElement parent) {
+  public boolean isStepLikeFile(PsiElement child, PsiElement parent) {
     if (child instanceof PsiClassOwner) {
       return true;
     }
@@ -27,7 +27,7 @@ public abstract class AbstractCucumberJavaExtension extends AbstractCucumberExte
   }
 
   @Override
-  public boolean isWritableStepLikeFile(@NotNull PsiElement child, @NotNull PsiElement parent) {
+  public boolean isWritableStepLikeFile(PsiElement child, PsiElement parent) {
     if (child instanceof PsiClassOwner) {
       final PsiFile file = child.getContainingFile();
       if (file != null) {
@@ -42,12 +42,12 @@ public abstract class AbstractCucumberJavaExtension extends AbstractCucumberExte
   }
 
   @Override
-  public Collection<? extends PsiFile> getStepDefinitionContainers(@NotNull GherkinFile featureFile) {
+  public Collection<? extends PsiFile> getStepDefinitionContainers(GherkinFile featureFile) {
     final Module module = ModuleUtilCore.findModuleForPsiElement(featureFile);
     if (module == null) {
       return Collections.emptySet();
     }
-    List<AbstractStepDefinition> stepDefs = CucumberUtil.loadFrameworkSteps(this, featureFile, module);
+    List<AbstractStepDefinition> stepDefs = loadStepsFor(featureFile, module);
 
     Set<PsiFile> result = new HashSet<>();
     for (AbstractStepDefinition stepDef : stepDefs) {

@@ -13,6 +13,7 @@ import org.jetbrains.idea.maven.buildtool.MavenSyncSpec
 import org.jetbrains.idea.maven.model.MavenExplicitProfiles
 import org.jetbrains.idea.maven.project.MavenProject
 import org.jetbrains.idea.maven.project.MavenProjectsManager
+import org.jetbrains.idea.maven.utils.MavenSimpleProjectComponent
 import org.jetbrains.idea.maven.utils.MavenUtil
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaConfig
 import org.jetbrains.qodana.staticAnalysis.workflow.QodanaWorkflowExtension
@@ -24,10 +25,14 @@ class QodanaMavenReimporter : QodanaWorkflowExtension {
   }
 
   override suspend fun afterConfiguration(config: QodanaConfig, project: Project) {
+    val forceReimport = java.lang.Boolean.getBoolean("qodana.trigger.maven.import")
+    if (MavenSimpleProjectComponent.isNormalProjectInHeadless() && !forceReimport) {
+      return
+    }
+
     val projectsManager = MavenProjectsManager.getInstance(project)
     val mavenProjects = projectsManager.projects
 
-    val forceReimport = java.lang.Boolean.getBoolean("qodana.trigger.maven.import")
     val alreadyImported = project.getUserData(ExternalSystemDataKeys.NEWLY_CREATED_PROJECT) == true
 
     if (!alreadyImported && !mavenProjects.isEmpty()) {
@@ -35,16 +40,16 @@ class QodanaMavenReimporter : QodanaWorkflowExtension {
     }
     else {
       if (forceReimport) {
-        LOG.warn("Re-importing maven project after configuration")
+        LOG.info("Re-importing maven project after configuration")
         if (mavenProjects.isEmpty()) {
-          LOG.warn("Trying to re-import the project as maven")
+          LOG.info("Trying to re-import the project as maven")
           importProject(project)
-          LOG.warn("Maven re-import finished")
+          LOG.info("Maven re-import finished")
           if (projectsManager.projects.isEmpty()) {
-            LOG.warn("No maven projects were imported")
+            LOG.info("No maven projects were imported")
           }
           else {
-            LOG.warn("Consider projects as reimported")
+            LOG.info("Consider projects as reimported")
           }
         } else {
           reimportMavenProjects(mavenProjects, project, projectsManager)
@@ -52,13 +57,13 @@ class QodanaMavenReimporter : QodanaWorkflowExtension {
       }
     }
 
-    LOG.warn("Await end of dumb mode")
+    LOG.info("Await end of dumb mode")
     val futureDumb = CompletableDeferred<Unit>()
     DumbService.getInstance(project).runWhenSmart {
       futureDumb.complete(Unit)
     }
     futureDumb.await()
-    LOG.warn("Now running in smart mode")
+    LOG.info("Now running in smart mode")
   }
 
 
@@ -67,7 +72,7 @@ class QodanaMavenReimporter : QodanaWorkflowExtension {
     project: Project,
     projectsManager: MavenProjectsManager,
   ) {
-    LOG.warn("Re-importing maven project after configuration: ${mavenProjects.map { it.displayName }}")
+    LOG.info("Re-importing maven project after configuration: ${mavenProjects.map { it.displayName }}")
     val future = CompletableDeferred<Unit>()
     val disposable = Disposer.newDisposable("QodanaMavenReimporterDisposable")
     MavenProjectsManager.getInstance(project).addManagerListener(object : MavenProjectsManager.Listener {
@@ -75,11 +80,11 @@ class QodanaMavenReimporter : QodanaWorkflowExtension {
         future.complete(Unit)
       }
     }, disposable)
-    LOG.warn("Scheduling force update maven project")
+    LOG.info("Scheduling force update maven project")
     projectsManager.scheduleForceUpdateMavenProjects(mavenProjects)
-    LOG.warn("Awaiting for maven project import completion")
+    LOG.info("Awaiting for maven project import completion")
     future.await()
-    LOG.warn("Maven project reimport completed")
+    LOG.info("Maven project reimport completed")
     Disposer.dispose(disposable)
   }
 

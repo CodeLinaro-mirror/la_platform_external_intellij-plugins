@@ -1,4 +1,4 @@
-<idea-plugin url="https://github.com/JetBrains/intellij-plugins/tree/master/prettierJS">
+<idea-plugin allow-bundled-update="true">
   <id>intellij.prettierJS</id>
   <name>Prettier</name>
   <description><![CDATA[
@@ -49,6 +49,7 @@
     <actionOnSave id="PrettierActionOnSave"
                   implementation="com.intellij.prettierjs.PrettierActionOnSave"
                   order="after FormatOnSaveAction, after ESLintActionOnSave"/>
+    <platform.lang.lsWidget.itemsProvider implementation="com.intellij.prettierjs.lsWidget.PrettierWidgetItemsProvider"/>
 
     <fileType name="JSON" language="JSON" fileNames=".prettierrc"/>
     <lang.substitutor language="JSON" implementationClass="com.intellij.prettierjs.config.PrettierConfigLanguageSubstitutor"/>
@@ -56,6 +57,24 @@
     <directoryProjectConfigurator implementation="com.intellij.prettierjs.PrettierCompatibleCodeStyleInstaller"/>
     <javascript.json.schema.provider implementation="com.intellij.prettierjs.config.PrettierConfigJsonSchemaInJsProvider"/>
     <postFormatProcessor implementation="com.intellij.prettierjs.PrettierPostFormatProcessor"/>
+    <copyPastePostProcessor implementation="com.intellij.prettierjs.PrettierCopyPastePostProcessor" order="last"/>
+
+    <registryKey key="prettier.service.node.arguments" defaultValue=""
+                 description="Command line options for the Prettier service process. Separate multiple arguments with a space. If an argument contains a space, wrap the argument in double quotes. To escape a double quote, use the \\&quot; sequence."/>
+    <registryKey key="prettier.use.async.formatting.service" defaultValue="true"
+                 description="Enable or disable the Prettier asynchronous formatting service. When enabled, the post format processor is disabled."/>
+    <registryKey key="prettier.on.paste.timeout.ms" defaultValue="500"
+                 description="Timeout in milliseconds for Prettier formatting during paste"/>
+    <registryKey key="prettier.service.expiration.timeout.ms"
+                 defaultValue="300000"
+                 description="The IDE will stop the Prettier service process if it is not used for the specified period of time (in milliseconds)"/>
+    <formattingService id="PrettierFormattingService" implementation="com.intellij.prettierjs.PrettierFormattingService"/>
+
+    <notificationGroup id="Prettier"
+                       displayType="BALLOON"
+                       isLogByDefault="false"
+                       bundle="messages.PrettierBundle"
+                       key="notification.group"/>
 
     <prettierjs.codeStyleInstaller implementation="com.intellij.prettierjs.codeStyle.JSPrettierCodeStyleInstaller"/>
     <prettierjs.codeStyleInstaller implementation="com.intellij.prettierjs.codeStyle.HtmlPrettierCodeStyleInstaller"/>

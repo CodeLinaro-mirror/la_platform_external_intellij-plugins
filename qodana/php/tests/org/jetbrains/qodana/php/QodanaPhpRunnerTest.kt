@@ -1,13 +1,17 @@
 package org.jetbrains.qodana.php
 
+import com.intellij.openapi.application.PluginPathManager
 import com.intellij.testFramework.TestDataPath
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaPhpConfig
 import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaProfileConfig
-import org.jetbrains.qodana.staticAnalysis.inspections.runner.QodanaRunnerTestCase
+import org.jetbrains.qodana.staticAnalysis.testFramework.QodanaRunnerTestCase
 import org.junit.Test
+import java.nio.file.Path
+import java.nio.file.Paths
 
-@TestDataPath("\$CONTENT_ROOT/testData/QodanaPhpRunnerTest")
+@TestDataPath($$"$CONTENT_ROOT/test-data/QodanaPhpRunnerTest")
 class QodanaPhpRunnerTest : QodanaRunnerTestCase() {
+  override val testData: Path = Paths.get(PluginPathManager.getPluginHomePath("qodana"), "php", "test-data")
 
   private fun configurePhpVersion(phpVersion: String = "8.0") {
     updateQodanaConfig {
@@ -20,7 +24,7 @@ class QodanaPhpRunnerTest : QodanaRunnerTestCase() {
     configurePhpVersion()
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:PhpConstructorStyleInspection"),
+        profile = QodanaProfileConfig.named("qodana.single:PhpConstructorStyleInspection"),
       )
     }
 
@@ -33,7 +37,7 @@ class QodanaPhpRunnerTest : QodanaRunnerTestCase() {
     configurePhpVersion("5.3.0")
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:PhpConstructorStyleInspection"),
+        profile = QodanaProfileConfig.named("qodana.single:PhpConstructorStyleInspection"),
       )
     }
 
@@ -46,7 +50,7 @@ class QodanaPhpRunnerTest : QodanaRunnerTestCase() {
     configurePhpVersion()
     updateQodanaConfig {
       it.copy(
-        profile = QodanaProfileConfig(name = "qodana.single:PhpVulnerablePathsInspection"),
+        profile = QodanaProfileConfig.named("qodana.single:PhpVulnerablePathsInspection"),
         disableSanityInspections = true,
         runPromoInspections = false
       )

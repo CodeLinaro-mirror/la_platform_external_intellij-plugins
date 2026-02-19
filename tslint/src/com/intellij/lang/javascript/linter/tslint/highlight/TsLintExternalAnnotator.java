@@ -31,6 +31,7 @@ import com.intellij.openapi.application.ReadAction;
 import com.intellij.openapi.editor.Document;
 import com.intellij.openapi.editor.colors.EditorColorsScheme;
 import com.intellij.openapi.fileEditor.FileDocumentManager;
+import com.intellij.openapi.project.DumbAware;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.util.io.FileUtil;
 import com.intellij.openapi.util.text.StringUtil;
@@ -46,8 +47,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-public final class TsLintExternalAnnotator extends JSLinterWithInspectionExternalAnnotator<TsLintState, TsLinterInput> {
-
+public final class TsLintExternalAnnotator extends JSLinterWithInspectionExternalAnnotator<TsLintState, TsLinterInput> implements
+                                                                                                                       DumbAware {
   private static final TsLintExternalAnnotator INSTANCE_FOR_BATCH_INSPECTION = new TsLintExternalAnnotator(false);
 
   public static @NotNull TsLintExternalAnnotator getInstanceForBatchInspection() {
@@ -156,8 +157,10 @@ public final class TsLintExternalAnnotator extends JSLinterWithInspectionExterna
                                                                             @NotNull @InspectionMessage String error) {
     final ProcessOutput output = new ProcessOutput();
     output.appendStderr(error);
-    final IntentionAction detailsAction = JSLinterUtil.createDetailsAction(collectedInfo.getProject(), collectedInfo.getVirtualFile(),
-                                                                           null, output, null);
+    final IntentionAction detailsAction =
+      StringUtil.containsLineBreak(output.getStderr()) ? JSLinterUtil.createDetailsAction(collectedInfo.getProject(),
+                                                                                          collectedInfo.getVirtualFile(),
+                                                                                          null, output, null) : null;
     final JSLinterFileLevelAnnotation annotation = new JSLinterFileLevelAnnotation(error, detailsAction);
     return JSLinterAnnotationResult.create(collectedInfo, annotation, config);
   }
@@ -181,7 +184,7 @@ public final class TsLintExternalAnnotator extends JSLinterWithInspectionExterna
               FileDocumentManager.getInstance().saveDocument(newDocument);
             }
 
-            DaemonCodeAnalyzer.getInstance(project).restart();
+            DaemonCodeAnalyzer.getInstance(project).restart(this);
           }, project.getDisposed());
         }
 
@@ -193,12 +196,12 @@ public final class TsLintExternalAnnotator extends JSLinterWithInspectionExterna
 
 
   @Override
-  public void apply(@NotNull PsiFile file,
+  public void apply(@NotNull PsiFile psiFile,
                     @Nullable JSLinterAnnotationResult annotationResult,
                     @NotNull AnnotationHolder holder) {
     if (annotationResult == null) return;
-    TsLintConfigurable configurable = new TsLintConfigurable(file.getProject(), true);
-    final Document document = PsiDocumentManager.getInstance(file.getProject()).getDocument(file);
+    TsLintConfigurable configurable = new TsLintConfigurable(psiFile.getProject(), true);
+    final Document document = PsiDocumentManager.getInstance(psiFile.getProject()).getDocument(psiFile);
     long documentModificationStamp = document != null ? document.getModificationStamp() : -1;
     IntentionAction fixAllFileIntention = new TsLintFileFixAction().asIntentionAction();
 
@@ -213,7 +216,7 @@ public final class TsLintExternalAnnotator extends JSLinterWithInspectionExterna
       ArrayList<IntentionAction> result = new ArrayList<>();
       if (tslintError.hasFix()) {
         if (document != null && isOnTheFly()) {
-          result.add(new TsLintErrorFixAction(file, tslintError, documentModificationStamp));
+          result.add(new TsLintErrorFixAction(psiFile, tslintError, documentModificationStamp));
         }
         result.add(fixAllFileIntention);
       }
@@ -229,7 +232,7 @@ public final class TsLintExternalAnnotator extends JSLinterWithInspectionExterna
     });
 
 
-    new JSLinterAnnotationsBuilder(file, annotationResult, holder,
+    new JSLinterAnnotationsBuilder(psiFile, annotationResult, holder,
                                    configurable, TsLintBundle.message("tslint.framework.title") + ": ",
                                    getInspectionClass(), fixes)
       .setHighlightingGranularity(HighlightingGranularity.element).apply();

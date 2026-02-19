@@ -19,6 +19,7 @@ import com.intellij.openapi.diagnostic.thisLogger
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.util.application
 import com.intellij.util.io.createParentDirectories
+import com.jetbrains.qodana.sarif.model.SarifReport
 import kotlinx.coroutines.*
 import org.jetbrains.annotations.VisibleForTesting
 import org.jetbrains.qodana.QodanaBundle
@@ -36,6 +37,7 @@ import org.jetbrains.qodana.staticAnalysis.inspections.config.copyConfigToLog
 import org.jetbrains.qodana.staticAnalysis.inspections.config.removeQodanaAnalysisConfig
 import org.jetbrains.qodana.staticAnalysis.inspections.runner.startup.DefaultRunContextFactory
 import org.jetbrains.qodana.staticAnalysis.inspections.runner.startup.QodanaRunContextFactory
+import org.jetbrains.qodana.staticAnalysis.sarif.getOrCreateRun
 import org.jetbrains.qodana.staticAnalysis.script.QodanaScriptFactory
 import org.jetbrains.qodana.staticAnalysis.stat.InspectionEventsCollector.QodanaActivityKind
 import java.io.IOException
@@ -71,10 +73,10 @@ class QodanaInspectionApplication(
     }
     catch (e: QodanaException) {
       LOG.error(e)
-      reporter.reportError(e)
+      reporter.reportError("Qodana exited abnormally because: ${e.message}")
       exitProcess(1)
     }
-    catch (e: ProcessCanceledException) {
+    catch (@Suppress("IncorrectCancellationExceptionHandling") e: ProcessCanceledException) {
       reporter.reportError((e.cause as? QodanaCancellationException) ?: e)
       exitProcess(1)
     }
@@ -110,9 +112,9 @@ class QodanaInspectionApplication(
       supervisorScope {
         val contextFactory = DefaultRunContextFactory(reporter, config, this)
         val runner = constructQodanaRunner(contextFactory)
-        launchRunner(runner)
+        val sarif = launchRunner(runner)
         this.coroutineContext.job.cancelChildren()
-        runner.sarifRun.firstExitStatus
+        sarif.runs.first().firstExitStatus
       }
     }
     if (status.code != 0) {
@@ -137,9 +139,9 @@ class QodanaInspectionApplication(
   }
 
   @VisibleForTesting
-  suspend fun launchRunner(runner: QodanaRunner) {
+  suspend fun launchRunner(runner: QodanaRunner): SarifReport {
     copyConfigToLog(config)
-    try {
+    val sarif = try {
       try {
         application.addQodanaAnalysisConfig(config)
         runner.run()
@@ -155,23 +157,20 @@ class QodanaInspectionApplication(
       throw e
     }
     finally {
-      withContext(NonCancellable) {
-        runner.writeFullSarifReport()
-        runner.writeShortSarifReport()
-      }
       LOG.info("sessionId: " + EventLogConfiguration.getInstance().getOrCreate("FUS").sessionId)
     }
 
-    if (!config.skipResultOutput) {
+    if (!config.skipResultStrategy.shouldSkip(sarif.getOrCreateRun())) {
       val openInIdeCloudMetadata = publishResultsToCloudIfNeeded()
       if (openInIdeCloudMetadata != null) {
         val openInIdeMetadata = OpenInIdeMetadata(
           openInIdeCloudMetadata,
-          OpenInIdeMetadata.Vcs(runner.sarif.runs?.firstOrNull()?.versionControlProvenance?.firstOrNull()?.repositoryUri?.toString())
+          OpenInIdeMetadata.Vcs(sarif.runs?.firstOrNull()?.versionControlProvenance?.firstOrNull()?.repositoryUri?.toString())
         )
         writeOpenInIdeMetadata(openInIdeMetadata, config.outPath)
       }
     }
+    return sarif
   }
 
   private suspend fun publishResultsToCloudIfNeeded(): OpenInIdeMetadata.Cloud? {

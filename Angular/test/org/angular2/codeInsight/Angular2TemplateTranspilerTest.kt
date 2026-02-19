@@ -3,7 +3,7 @@ package org.angular2.codeInsight
 import com.google.gson.GsonBuilder
 import com.intellij.javascript.testFramework.web.WebFrameworkTestModule
 import com.intellij.openapi.util.text.StringUtil
-import com.intellij.webSymbols.testFramework.checkTextByFile
+import com.intellij.polySymbols.testFramework.checkTextByFile
 import org.angular2.Angular2TestCase
 import org.angular2.Angular2TestModule
 import org.angular2.Angular2TsConfigFile
@@ -29,6 +29,12 @@ class Angular2TemplateTranspilerTest : Angular2TestCase("templateTranspiler", tr
 
   fun testNgAcceptInputTypeOverride() = checkTranspilation(
     Angular2TestModule.ANGULAR_CORE_16_2_8,
+  )
+
+  fun testNgAcceptInputTypeOverrideGenericDirectives() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_1_4,
+    dir = true,
+    configureFileName = "app.component.ts"
   )
 
   fun testHostDirectives() = checkTranspilation(
@@ -82,7 +88,7 @@ class Angular2TemplateTranspilerTest : Angular2TestCase("templateTranspiler", tr
   )
 
   fun testTypeof() = checkTranspilation(
-    Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4
+    Angular2TestModule.ANGULAR_CORE_19_2_0
   )
 
   fun testObjectInitializer() = checkTranspilation(
@@ -102,12 +108,75 @@ class Angular2TemplateTranspilerTest : Angular2TestCase("templateTranspiler", tr
   )
 
   fun testEs6ShorthandProperty() = checkTranspilation(
-    Angular2TestModule.ANGULAR_CORE_19_0_0_NEXT_4,
+    Angular2TestModule.ANGULAR_CORE_19_2_0,
   )
 
   fun testStructuralDirective() = checkTranspilation(
     Angular2TestModule.ANGULAR_CORE_18_2_1,
     Angular2TestModule.ANGULAR_COMMON_18_2_1,
+  )
+
+  fun testTemplateLiteralExternal() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_19_2_0,
+    Angular2TestModule.ANGULAR_COMMON_19_2_0,
+    dir = true,
+    configureFileName = "templateLiteral.ts"
+  )
+
+  fun testTemplateLiteralUnclosed() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_19_2_0,
+    Angular2TestModule.ANGULAR_COMMON_19_2_0,
+    dir = true,
+    configureFileName = "templateLiteral.ts"
+  )
+
+  fun testTemplateLiteralInline() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_19_2_0,
+    Angular2TestModule.ANGULAR_COMMON_19_2_0,
+    configureFileName = "templateLiteralInline.ts"
+  )
+
+  fun testCreateComponentBindings() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_0_0_NEXT_3
+  )
+
+  fun testNgTemplateWithStructuralDirective() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_19_2_0,
+    Angular2TestModule.ANGULAR_COMMON_19_2_0,
+  )
+
+  fun testPower() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_0_0_NEXT_3
+  )
+
+  fun testVoidKeyword() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_0_0_NEXT_3
+  )
+
+  fun testVoidKeywordNg19() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_19_2_0
+  )
+
+  fun testAssignmentOperators() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_1_4
+  )
+
+  fun testGenericDirectiveWithExtendsNonNullable() =
+    checkTranspilation(
+      Angular2TestModule.ANGULAR_CORE_20_1_4,
+      dir = true,
+    )
+
+  fun testListenerInNestedIfBlocks() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_1_4
+  )
+
+  fun testNewAnimateEvents() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_2_2
+  )
+
+  fun testAnyInCallArgs() = checkTranspilation(
+    Angular2TestModule.ANGULAR_CORE_20_2_2
   )
 
   private fun checkTranspilation(
@@ -123,11 +192,11 @@ class Angular2TemplateTranspilerTest : Angular2TestCase("templateTranspiler", tr
                            ?: throw IllegalStateException("Cannot build transpiled file")
 
       val fileText = componentFile.text
-      assert(transpiledFile.generatedCode.startsWith(fileText)) {
-        "Generated code does not start with the original file contents"
-      }
+      val prefixLength = if (transpiledFile.generatedCode.startsWith(fileText))
+        StringUtil.skipWhitespaceOrNewLineForward(transpiledFile.generatedCode, fileText.length)
+      else
+        0
 
-      val prefixLength = StringUtil.skipWhitespaceOrNewLineForward(transpiledFile.generatedCode, fileText.length)
       checkTextByFile(
         transpiledFile.generatedCode.substring(prefixLength),
         if (dir) "${testName}/tcb._ts" else "$testName.tcb._ts"
@@ -140,39 +209,43 @@ class Angular2TemplateTranspilerTest : Angular2TestCase("templateTranspiler", tr
           fun rangeToText(text: String, offset: Int, length: Int, offsetPrefix: Int = 0) =
             "«${text.substring(offset, offset + length)}» [${offset - offsetPrefix}]"
 
-          mapOf("file-name" to fileInfo.sourceFile.name,
-                "mappings" to fileInfo.sourceMappings
-                  .map { mapping ->
-                    val result = StringBuilder()
-                    if (mapping.generatedOffset >= prefixLength)
-                      result.append(rangeToText(sourceFileText, mapping.sourceOffset, mapping.sourceLength))
-                        .append(" => ")
-                        .append(rangeToText(transpiledFile.generatedCode, mapping.generatedOffset, mapping.generatedLength, prefixLength))
-                        .append("}")
-                    else
-                      result.append(mapping.sourceOffset).append(":").append(mapping.sourceOffset + mapping.sourceLength).append(" => ")
-                        .append(mapping.generatedOffset).append(":").append(mapping.generatedOffset + mapping.generatedLength).append(" (source)")
+          val result = mutableMapOf<String, Any>()
+          result["file-name"] = fileInfo.sourceFile.name
+          if (fileInfo.externalFile)
+            result["external-file"] = true
+          result["mappings"] = fileInfo.sourceMappings
+            .map { mapping ->
+              val result = StringBuilder()
+              if (mapping.generatedOffset >= prefixLength)
+                result.append(rangeToText(sourceFileText, mapping.sourceOffset, mapping.sourceLength))
+                  .append(" => ")
+                  .append(rangeToText(transpiledFile.generatedCode, mapping.generatedOffset, mapping.generatedLength, prefixLength))
+                  .append("}")
+              else
+                result.append(mapping.sourceOffset).append(":").append(mapping.sourceOffset + mapping.sourceLength).append(" => ")
+                  .append(mapping.generatedOffset).append(":").append(mapping.generatedOffset + mapping.generatedLength).append(" (source)")
 
-                    if (mapping.flags.contains(SourceMappingFlag.REVERSE_TYPES) && mapping.flags.size == 1) {
-                      result.append(" (only reverse types)")
-                    }
-                    else {
-                      result.append(
-                        when {
-                          mapping.diagnosticsOffset == mapping.sourceOffset && mapping.diagnosticsLength == mapping.diagnosticsLength -> ""
-                          mapping.ignored -> " (ignored)"
-                          mapping.diagnosticsOffset == null -> " (no diagnostics)"
-                          else -> " (diagnostics: " + rangeToText(sourceFileText, mapping.diagnosticsOffset!!, mapping.diagnosticsLength!!) + ")"
-                        })
-                      if (!mapping.flags.contains(SourceMappingFlag.TYPES) && !mapping.ignored)
-                        result.append(" (no types)")
-                      if (!mapping.flags.contains(SourceMappingFlag.SEMANTIC) && !mapping.ignored)
-                        result.append(" (no semantic)")
-                      if (mapping.flags.contains(SourceMappingFlag.REVERSE_TYPES) && !mapping.flags.contains(SourceMappingFlag.TYPES))
-                        result.append(" (reverse types)")
-                    }
-                    result.toString()
+              if (mapping.flags.contains(SourceMappingFlag.REVERSE_TYPES) && mapping.flags.size == 1) {
+                result.append(" (only reverse types)")
+              }
+              else {
+                result.append(
+                  when {
+                    mapping.diagnosticsOffset == mapping.sourceOffset && mapping.diagnosticsLength == mapping.diagnosticsLength -> ""
+                    mapping.ignored -> " (ignored)"
+                    mapping.diagnosticsOffset == null -> " (no diagnostics)"
+                    else -> " (diagnostics: " + rangeToText(sourceFileText, mapping.diagnosticsOffset!!, mapping.diagnosticsLength!!) + ")"
                   })
+                if (!mapping.flags.contains(SourceMappingFlag.TYPES) && !mapping.ignored)
+                  result.append(" (no types)")
+                if (!mapping.flags.contains(SourceMappingFlag.SEMANTIC) && !mapping.ignored)
+                  result.append(" (no semantic)")
+                if (mapping.flags.contains(SourceMappingFlag.REVERSE_TYPES) && !mapping.flags.contains(SourceMappingFlag.TYPES))
+                  result.append(" (reverse types)")
+              }
+              result.toString()
+            }
+          result
         }),
         if (dir) "${testName}/mappings.json" else "$testName.mappings.json"
       )

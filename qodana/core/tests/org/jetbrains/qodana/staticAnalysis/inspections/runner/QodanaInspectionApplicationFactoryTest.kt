@@ -4,9 +4,7 @@ import com.intellij.testFramework.HeavyPlatformTestCase
 import kotlinx.coroutines.runBlocking
 import org.assertj.core.api.Assertions.assertThat
 import org.intellij.lang.annotations.Language
-import org.jetbrains.qodana.staticAnalysis.inspections.config.QODANA_YAML_CONFIG_FILENAME
-import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaConfig
-import org.jetbrains.qodana.staticAnalysis.inspections.config.QodanaYamlFiles
+import org.jetbrains.qodana.staticAnalysis.inspections.config.*
 import org.jetbrains.qodana.staticAnalysis.script.CHANGES_SCRIPT_NAME
 import org.jetbrains.qodana.staticAnalysis.script.TEAMCITY_CHANGES_SCRIPT_NAME
 import org.junit.Test
@@ -45,7 +43,7 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
       "--profile-name", "NAMENAMENAME",
       "--changes",
       "--profile-path", "PATH/profile.xml",
-      "--source-directory", "PROJECT_PATH/src",
+      "--only-directory", "PROJECT_PATH/src",
       "--baseline", "/home/user/baseline/qodana.sarif.json",
       "--baseline-include-absent",
       "--disable-sanity",
@@ -57,18 +55,45 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
 
     val app = QodanaInspectionApplicationFactory().buildApplication(args)!!
 
-    assertEquals("NAMENAMENAME", app.config.profile.name)
-    assertEquals("PATH/profile.xml", app.config.profile.path)
+    assertEquals("NAMENAMENAME", app.config.profile.base.name)
+    assertEquals("PATH/profile.xml", app.config.profile.base.path)
     assertEquals("command line", app.config.profileSource)
     assertEquals(Path.of("PROJECT_PATH/").toAbsolutePath().pathString, app.config.projectPath.toString())
     assertEquals("/OUT_PATH", app.config.outPath.invariantSeparatorsPathString)
-    assertEquals("PROJECT_PATH/src", app.config.sourceDirectory)
+    assertEquals(Path.of("PROJECT_PATH/src"), app.config.onlyDirectory)
     assertEquals(CHANGES_SCRIPT_NAME, app.config.script.name) // from --changes
     assertEquals("/home/user/baseline/qodana.sarif.json", app.config.baseline)
     assertEquals(true, app.config.includeAbsent)
     assertTrue(app.config.disableSanityInspections)
     assertEquals(1000, app.config.failureConditions.severityThresholds.any)
     assertEquals(false, app.config.runPromoInspections)
+  }
+
+  @Test
+  fun `long options - backwards compatibility`(): Unit = runBlocking {
+    val args = listOf(
+      "--source-directory", "PROJECT_PATH/src",
+      "PROJECT_PATH/",
+      "/OUT_PATH",
+    )
+
+    val app = QodanaInspectionApplicationFactory().buildApplication(args)!!
+
+    assertEquals(Path.of("PROJECT_PATH/src"), app.config.onlyDirectory)
+  }
+
+  @Test
+  fun `long options - backwards compatibility overwrite`(): Unit = runBlocking {
+    val args = listOf(
+      "--source-directory", "PROJECT_PATH/src",
+      "--only-directory", "PROJECT_PATH/src2",
+      "PROJECT_PATH/",
+      "/OUT_PATH",
+    )
+
+    val app = QodanaInspectionApplicationFactory().buildApplication(args)!!
+
+    assertEquals(Path.of("PROJECT_PATH/src2"), app.config.onlyDirectory)
   }
 
   @Test
@@ -85,12 +110,12 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
 
     val app = QodanaInspectionApplicationFactory().buildApplication(args)!!
 
-    assertEquals("NAMENAMENAME", app.config.profile.name)
-    assertEquals("PATH/profile.xml", app.config.profile.path)
+    assertEquals("NAMENAMENAME", app.config.profile.base.name)
+    assertEquals("PATH/profile.xml", app.config.profile.base.path)
     assertEquals("command line", app.config.profileSource)
     assertEquals(Path.of("PROJECT_PATH/").toAbsolutePath().pathString, app.config.projectPath.toString())
     assertEquals("/OUT_PATH", app.config.outPath.invariantSeparatorsPathString)
-    assertEquals("PROJECT_PATH/src", app.config.sourceDirectory)
+    assertEquals(Path.of("PROJECT_PATH/src"), app.config.onlyDirectory)
     assertEquals(CHANGES_SCRIPT_NAME, app.config.script.name) // from -c
     assertEquals("/home/user/baseline/qodana.sarif.json", app.config.baseline)
   }
@@ -104,12 +129,12 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
 
     val app = QodanaInspectionApplicationFactory().buildApplication(args)!!
 
-    assertEquals("", app.config.profile.name)
-    assertEquals("", app.config.profile.path)
+    assertEquals("", app.config.profile.base.name)
+    assertEquals("", app.config.profile.base.path)
     assertEquals(QODANA_YAML_CONFIG_FILENAME, app.config.profileSource)
     assertEquals(Path.of("PROJECT_PATH/").toAbsolutePath().pathString, app.config.projectPath.toString())
     assertEquals("/OUT_PATH", app.config.outPath.invariantSeparatorsPathString)
-    assertEquals(null, app.config.sourceDirectory)
+    assertEquals(null, app.config.onlyDirectory)
 
     assertNull(app.config.yamlFiles.effectiveQodanaYaml)
     assertNull(app.config.yamlFiles.localQodanaYaml)
@@ -146,8 +171,8 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
 
     val app = QodanaInspectionApplicationFactory().buildApplication(args)!!
 
-    assertEquals("NAMENAMENAME", app.config.profile.name)
-    assertEquals("PATH/profile.xml", app.config.profile.path)
+    assertEquals("NAMENAMENAME", app.config.profile.base.name)
+    assertEquals("PATH/profile.xml", app.config.profile.base.path)
     assertEquals("command line", app.config.profileSource)
     assertEquals(Path.of("PROJECT_PATH/").toAbsolutePath(), app.config.projectPath)
     assertEquals("/OUT_PATH", app.config.outPath.invariantSeparatorsPathString)
@@ -253,7 +278,32 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
 
     val app = QodanaInspectionApplicationFactory().buildApplication(args)
     assertEquals(testProjectPath, app?.config?.yamlFiles?.effectiveQodanaYaml)
-    assertEquals("empty", app?.config?.profile?.name)
+    assertEquals("empty", app?.config?.profile?.base?.name)
+  }
+
+  @Test
+  fun `deprecated failThreshold should propagate to severityThresholds any`(): Unit = runBlocking {
+    val testProjectPath = Paths.get(project.basePath!!).resolve("ftfc.qodana.yaml")
+    Paths.get(project.basePath!!).createDirectories()
+
+    testProjectPath.writeText("""
+      profile:
+        name: empty
+      failThreshold: 2
+      failureConditions:
+        testCoverageThresholds:
+          fresh: 80
+          total: 80
+    """.trimIndent(), Charsets.UTF_8, StandardOpenOption.CREATE)
+
+    val args = listOf(
+      "--config", "ftfc.qodana.yaml",
+      "${project.basePath}",
+      "/OUT_PATH",
+    )
+
+    val app = QodanaInspectionApplicationFactory().buildApplication(args)
+    assertEquals(2, app?.config?.failureConditions?.severityThresholds?.any)
   }
 
   @Test
@@ -293,12 +343,52 @@ class QodanaInspectionApplicationFactoryTest : HeavyPlatformTestCase() {
       )
 
     val app = QodanaInspectionApplicationFactory().buildApplication(args)
-    assertThat(app?.config?.profile?.name).isEqualTo("qodana.recommended")
-    assertThat(app?.config?.profile?.path).isEqualTo(profileYaml.pathString)
+    assertThat(app?.config?.profile?.base?.name).isEqualTo("qodana.recommended")
+    assertThat(app?.config?.profile?.base?.path).isEqualTo(profileYaml.pathString)
     assertThat(app?.config?.bootstrap).isEqualTo("bootstrap")
 
     val yamlFiles = app?.config?.yamlFiles
     assertThat(yamlFiles?.effectiveQodanaYaml).isEqualTo(effectiveQodanaYamlPath)
     assertThat(yamlFiles?.localQodanaYaml).isEqualTo(localQodanaYamlPath)
+  }
+
+  @Test
+  fun `config from yaml config profile in base and root`() {
+    val profileName = "qodana.recommended"
+    val profilePath = "/path/to/profile"
+    val config = QodanaConfig.fromYaml(
+      projectPath = Path("unused"),
+      outPath = Path("unused"),
+      yaml = QodanaYamlConfig(
+        profile = QodanaProfileYamlConfig(
+          name = profileName,
+          base = QodanaProfileYamlConfig.BaseProfile(
+            path = profilePath
+          )
+        )
+      )
+    )
+    assertThat(config.profile.base.name).isEqualTo(profileName)
+    assertThat(config.profile.base.path).isEqualTo(profilePath)
+  }
+
+  @Test
+  fun `config from yaml config profile as cli argument`() {
+    val profileName = "qodana.recommended"
+    val profilePath = "/path/to/profile"
+    val config = QodanaConfig.fromYaml(
+      projectPath = Path("unused"),
+      outPath = Path("unused"),
+      profileNameFromCli = profileName,
+      yaml = QodanaYamlConfig(
+        profile = QodanaProfileYamlConfig(
+          base = QodanaProfileYamlConfig.BaseProfile(
+            path = profilePath
+          )
+        )
+      )
+    )
+    assertThat(config.profile.base.name).isEqualTo(profileName)
+    assertThat(config.profile.base.path).isEqualTo(profilePath)
   }
 }

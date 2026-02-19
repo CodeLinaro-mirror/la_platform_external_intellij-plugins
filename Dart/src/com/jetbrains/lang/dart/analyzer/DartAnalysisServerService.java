@@ -1,4 +1,4 @@
-// Copyright 2000-2024 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
+// Copyright 2000-2025 JetBrains s.r.o. and contributors. Use of this source code is governed by the Apache 2.0 license.
 package com.jetbrains.lang.dart.analyzer;
 
 import com.google.common.collect.EvictingQueue;
@@ -12,6 +12,8 @@ import com.google.dart.server.internal.remote.StdioServerSocket;
 import com.google.dart.server.utilities.logging.Logging;
 import com.google.gson.JsonObject;
 import com.intellij.codeInsight.CodeInsightSettings;
+import com.intellij.coverage.CoverageLoadErrorReporter;
+import com.intellij.coverage.DummyCoverageLoadErrorReporter;
 import com.intellij.openapi.Disposable;
 import com.intellij.openapi.application.ApplicationInfo;
 import com.intellij.openapi.application.ApplicationManager;
@@ -59,6 +61,7 @@ import com.jetbrains.lang.dart.ide.actions.DartPubActionBase;
 import com.jetbrains.lang.dart.ide.completion.DartCompletionTimerExtension;
 import com.jetbrains.lang.dart.ide.errorTreeView.DartProblemsView;
 import com.jetbrains.lang.dart.ide.template.postfix.DartPostfixTemplateProvider;
+import com.jetbrains.lang.dart.ide.toolingDaemon.DartToolingDaemonService;
 import com.jetbrains.lang.dart.sdk.DartSdk;
 import com.jetbrains.lang.dart.sdk.DartSdkUpdateChecker;
 import com.jetbrains.lang.dart.sdk.DartSdkUtil;
@@ -99,6 +102,7 @@ public final class DartAnalysisServerService implements Disposable {
   // See "supportsUris"
   // https://htmlpreview.github.io/?https://github.com/dart-lang/sdk/blob/main/pkg/analysis_server/doc/api.html#request_server.setClientCapabilities
   public static final String MIN_FILE_URI_SDK_VERSION = "3.4.0";
+  private static final String MIN_WORKSPACE_APPLY_EDITS_SDK_VERSION = "3.8";
 
   private static final long UPDATE_FILES_TIMEOUT = 300;
 
@@ -167,6 +171,7 @@ public final class DartAnalysisServerService implements Disposable {
 
   private boolean myHaveShownInitialProgress;
   private boolean mySentAnalysisBusy;
+  private @Nullable String myDtdUri;
 
   // files with red squiggles in Project View. This field is also used as a lock to access these 3 collections
   private final @NotNull Set<String> myFilePathsWithErrors = new HashSet<>();
@@ -504,6 +509,10 @@ public final class DartAnalysisServerService implements Disposable {
     return Registry.is("dart.macros.support", false) && StringUtil.compareVersionNumbers(sdkVersion, MIN_FILE_URI_SDK_VERSION) >= 0;
   }
 
+  public static boolean isDartSdkVersionSufficientForWorkspaceApplyEdits(@NotNull String sdkVersion) {
+    return StringUtil.compareVersionNumbers(sdkVersion, MIN_WORKSPACE_APPLY_EDITS_SDK_VERSION) >= 0;
+  }
+
   public boolean shouldUseCompletion2() {
     return StringUtil.compareVersionNumbers(getServerVersion(), COMPLETION_2_SERVER_VERSION) >= 0;
   }
@@ -583,8 +592,6 @@ public final class DartAnalysisServerService implements Disposable {
     myUpdateFilesAlarm = new Alarm(Alarm.ThreadToUse.POOLED_THREAD, this);
     myShowServerProgressAlarm = new Alarm(this);
     myServerErrorHandler = new DartAnalysisServerErrorHandler(project);
-
-    DartClosingLabelManager.getInstance().addListener(this::handleClosingLabelPreferenceChanged, this);
   }
 
   public @NotNull CoroutineScope getServiceScope() {
@@ -812,10 +819,6 @@ public final class DartAnalysisServerService implements Disposable {
     return myDisposedCondition;
   }
 
-  private void handleClosingLabelPreferenceChanged() {
-    analysis_setSubscriptions();
-  }
-
   public @Nullable AvailableSuggestionSet getAvailableSuggestionSet(int id) {
     return myServerData.getAvailableSuggestionSet(id);
   }
@@ -850,6 +853,10 @@ public final class DartAnalysisServerService implements Disposable {
 
   public @NotNull List<DartServerData.DartRegion> getImplementedMembers(final @NotNull VirtualFile file) {
     return myServerData.getImplementedMembers(file);
+  }
+
+  public @NotNull List<DartServerData.DartClosingLabel> getClosingLabels(final @NotNull VirtualFile file) {
+    return myServerData.getClosingLabels(file);
   }
 
   @Contract("null -> null")
@@ -1452,7 +1459,9 @@ public final class DartAnalysisServerService implements Disposable {
     }
   }
 
-  public @NotNull List<TypeHierarchyItem> search_getTypeHierarchy(final @NotNull VirtualFile file, final int _offset, final boolean superOnly) {
+  public @NotNull List<TypeHierarchyItem> search_getTypeHierarchy(final @NotNull VirtualFile file,
+                                                                  final int _offset,
+                                                                  final boolean superOnly) {
     final List<TypeHierarchyItem> results = new ArrayList<>();
     final AnalysisServer server = myServer;
     if (server == null) {
@@ -1932,8 +1941,7 @@ public final class DartAnalysisServerService implements Disposable {
       if (StringUtil.compareVersionNumbers(mySdkVersion, "1.13") >= 0) {
         subscriptions.put(AnalysisService.IMPLEMENTED, myVisibleFileUris);
       }
-      if (DartClosingLabelManager.getInstance().getShowClosingLabels()
-          && StringUtil.compareVersionNumbers(mySdkVersion, "1.25.0") >= 0) {
+      if (StringUtil.compareVersionNumbers(mySdkVersion, "1.25.0") >= 0) {
         subscriptions.put(AnalysisService.CLOSING_LABELS, myVisibleFileUris);
       }
 
@@ -1946,8 +1954,15 @@ public final class DartAnalysisServerService implements Disposable {
   }
 
   public @Nullable String execution_createContext(@NotNull String filePath) {
+    return execution_createContext(filePath, new DummyCoverageLoadErrorReporter());
+  }
+
+  public @Nullable String execution_createContext(@NotNull String filePath, @NotNull CoverageLoadErrorReporter reporter) {
     final AnalysisServer server = myServer;
     if (server == null) {
+      String message = "Dart Analysis Server is not available.";
+      LOG.warn(message);
+      reporter.reportWarning(message, null);
       return null;
     }
 
@@ -1964,6 +1979,8 @@ public final class DartAnalysisServerService implements Disposable {
       @Override
       public void onError(final RequestError error) {
         logError("execution_createContext()", fileUri, error);
+        String message = getShortErrorMessage("execution_createContext()", fileUri, error);
+        reporter.reportError("Execution context creation failed: " + message);
         latch.countDown();
       }
     });
@@ -1972,6 +1989,8 @@ public final class DartAnalysisServerService implements Disposable {
 
     if (latch.getCount() > 0) {
       logTookTooLongMessage("execution_createContext", EXECUTION_CREATE_CONTEXT_TIMEOUT, fileUri);
+      String message = "Execution context creation timed out.";
+      reporter.reportWarning(message, null);
     }
     return resultRef.get();
   }
@@ -2254,7 +2273,10 @@ public final class DartAnalysisServerService implements Disposable {
 
         startedServer.analysis_updateOptions(new AnalysisOptions(true, true, true, true, false, true, false));
         boolean supportsUris = isDartSdkVersionSufficientForFileUri(mySdkVersion);
-        startedServer.server_setClientCapabilities(List.of("openUrlRequest", "showMessageRequest"), supportsUris);
+        boolean supportsWorkspaceApplyEdits = isDartSdkVersionSufficientForWorkspaceApplyEdits(mySdkVersion);
+        startedServer.server_setClientCapabilities(List.of("openUrlRequest", "showMessageRequest"),
+                                                   supportsUris,
+                                                   supportsWorkspaceApplyEdits);
 
         myServer = startedServer;
 
@@ -2270,6 +2292,13 @@ public final class DartAnalysisServerService implements Disposable {
 
         // This must be done after myServer is set, and should be done each time the server starts.
         registerPostfixCompletionTemplates();
+
+        myDtdUri = null;
+        DartToolingDaemonService dtdService = myProject.getServiceIfCreated(DartToolingDaemonService.class);
+        String dtdUri = dtdService != null ? dtdService.getUri() : null;
+        if (dtdUri != null) {
+          connectToDtd(dtdUri);
+        }
       }
       catch (Exception e) {
         LOG.warn("Failed to start Dart analysis server", e);
@@ -2362,6 +2391,20 @@ public final class DartAnalysisServerService implements Disposable {
     }
   }
 
+  public void connectToDtd(@NotNull String uri) {
+    AnalysisServer server = myServer;
+    if (server == null) {
+      return;
+    }
+
+    boolean supportsWorkspaceApplyEdits = isDartSdkVersionSufficientForWorkspaceApplyEdits(mySdkVersion);
+    // Connection to DTD is used for server-initiated edits (workspace.applyEdits)
+    if (supportsWorkspaceApplyEdits && !uri.equals(myDtdUri)) {
+      myDtdUri = uri;
+      server.lsp_connectToDtd(uri);
+    }
+  }
+
   public void waitForAnalysisToComplete_TESTS_ONLY(final @NotNull VirtualFile file) {
     assert ApplicationManager.getApplication().isUnitTestMode();
 
@@ -2422,7 +2465,9 @@ public final class DartAnalysisServerService implements Disposable {
     LOG.error(message);
   }
 
-  private @NonNls @NotNull String getShortErrorMessage(@NonNls @NotNull String methodName, @Nullable String filePath, @NotNull RequestError error) {
+  private @NonNls @NotNull String getShortErrorMessage(@NonNls @NotNull String methodName,
+                                                       @Nullable String filePath,
+                                                       @NotNull RequestError error) {
     return "Error from " + methodName +
            (filePath == null ? "" : (", file = " + filePath)) +
            ", SDK version = " + mySdkVersion +

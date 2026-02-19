@@ -16,7 +16,6 @@ import com.intellij.openapi.application.edtWriteAction
 import com.intellij.openapi.components.serviceAsync
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.progress.ProgressIndicator
-import com.intellij.openapi.progress.blockingContext
 import com.intellij.openapi.progress.util.ProgressIndicatorBase
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
@@ -49,6 +48,8 @@ import kotlin.time.Duration.Companion.minutes
 
 private const val LOG_CONFIGURATION_ACTIVITIES_PERIOD_MINUTES = "qodana.log.configuration.period.minutes"
 private const val REGISTRY_STARTUP_TIMEOUT_MINUTES = "batch.inspections.startup.activities.timeout"
+
+private val LOG = logger<QodanaProjectLoader>()
 
 class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
   suspend fun openProject(config: QodanaConfig): Project {
@@ -93,8 +94,9 @@ class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
   suspend fun configureProject(config: QodanaConfig, project: Project) {
     runActivityWithTiming(QodanaActivityKind.PROJECT_CONFIGURATION) {
       doConfigure(project)
+      LOG.info("Configured project")
+      QodanaWorkflowExtension.callAfterConfiguration(config, project)
     }
-    QodanaWorkflowExtension.callAfterConfiguration(config, project)
   }
 
   private suspend fun runConfigurators(config: QodanaConfig, project: Project) {
@@ -253,5 +255,5 @@ class QodanaProjectLoader(private val reporter: QodanaMessageReporter) {
   }
 
   private suspend fun <T> blockOn(context: CoroutineContext, action: () -> T) =
-    withContext(context) { blockingContext(action) }
+    withContext(context) { action() }
 }
